@@ -2,7 +2,7 @@
 compose_syncthing_version: "2.1.7@sha256:2b71da7c0d0a91a6ae5285ad079226fecc0a365d08b27720e1f7037b018f7546"
 
 # renovate: datasource=docker depName=alpine
-compose_syncthing_init_version: "3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+compose_syncthing_init_version: "3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
 
 compose_syncthing_image: "syncthing/syncthing:{{ compose_syncthing_version }}"
 compose_syncthing_hostname: syncthing
