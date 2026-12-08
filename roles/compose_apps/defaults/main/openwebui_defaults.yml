@@ -1,6 +1,6 @@
 compose_openwebui_tasks: "{{ compose_openwebui_nonroot_init }}"
 # renovate: datasource=docker depName=ghcr.io/open-webui/open-webui
-compose_openwebui_version: "v0.13.0@sha256:2272b0fb7c8783a016bcc179abb467cfa34590c99c5e6560fe0e9155b4820a09"
+compose_openwebui_version: "v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10"
 compose_openwebui_security: {}
 # Docker-only initialization of the data volume for the configured numeric user.
 compose_openwebui_nonroot_init: false
