@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=linuxserver/plex
-compose_plex_version: "1.43.5.11079-b3b13e506-ls334@sha256:31e4c2de666cd130bc389133b6c63af08912559d992370e52822f8f229185aef"
+compose_plex_version: "1.43.6.11212-fa660d0cd-ls337@sha256:45555824a9d1559dea24d68a41fa2feed4dfccd584a87314530add33585451ea"
 
 compose_plex_container_name: plex
 compose_plex_claim_code: null
