@@ -20,6 +20,7 @@
 
   roles:
     - { role: base, tags: base }
+    - { role: tang, tags: tang, when: tang_enable | bool }
     - { role: packages, tags: packages, when: "'packages_hosts' not in group_names" }
     - { role: users, tags: users }
 
