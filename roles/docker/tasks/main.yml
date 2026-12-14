@@ -44,8 +44,9 @@
   vars:
     _userns_config: "{{ {'userns-remap': docker_userns_remap} if docker_userns_remap else {} }}"
     _firewall_config: "{{ {'firewall-backend': docker_firewall_backend} }}"
+    _extensions_config: "{{ {'extensions': {'enable': docker_enabled_extensions}} if docker_enabled_extensions else {} }}"
   ansible.builtin.copy:
-    content: "{{ docker_daemon_config | combine(_userns_config) | combine(_firewall_config) | to_nice_json }}\n"
+    content: "{{ docker_daemon_config | combine(_userns_config, _firewall_config, _extensions_config, recursive=true) | to_nice_json }}\n"
     dest: /etc/docker/daemon.json
     owner: "root"
     group: "root"

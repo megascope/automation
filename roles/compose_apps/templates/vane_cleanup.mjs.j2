@@ -1,0 +1,26 @@
+const cutoff = Date.now() - {{ compose_vane_retention_minutes }} * 60000;
+async function request(path = '', method = 'GET') {
+  const response = await fetch('http://vane:3000/api/chats' + path, {
+    method, redirect: 'error', signal: AbortSignal.timeout(10000)
+  });
+  if (path && response.status === 404) return null;
+  if (!response.ok) throw new Error('Vane HTTP ' + response.status);
+  return response.json();
+}
+
+const { chats } = await request();
+let failed = 0;
+for (const chat of chats) {
+  if (!(Date.parse(chat.createdAt) <= cutoff)) continue;
+  try {
+    const path = '/' + encodeURIComponent(chat.id);
+    // The list only has the creation time. Check follow-ups before deletion.
+    const detail = await request(path);
+    if (detail && detail.messages.every(m => Date.parse(m.createdAt) <= cutoff)) {
+      await request(path, 'DELETE');
+    }
+  } catch {
+    failed++;
+  }
+}
+if (failed) throw new Error('Vane cleanup failed for ' + failed + ' chats');

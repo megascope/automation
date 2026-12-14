@@ -1,0 +1,14 @@
+# renovate: datasource=docker depName=itzcrazykns1337/vane
+compose_vane_version: "slim-latest@sha256:9c8c770bf439d34a6f7ef8cbe2a5d562d0700b70d94dbf757432d5f3471ebf6f"
+compose_vane_ports:
+  - "127.0.0.1:3000:3000"
+# Supply the base URL without /search and LiteLLM chat aliases in inventory.
+compose_vane_searxng_url: ""
+compose_vane_chat_models: []
+# Discard data on container stop, independently of scheduled chat cleanup.
+compose_vane_temporary: false
+# Zero disables the five-minute sweep.
+compose_vane_retention_minutes: 0
+compose_vane_tasks: "{{ compose_vane_retention_minutes > 0 }}"
+# renovate: datasource=docker depName=node
+compose_vane_cleanup_version: "24-alpine"

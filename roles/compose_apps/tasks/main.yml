@@ -74,6 +74,18 @@
     fail_msg: "Enable compose_litellm_tasks and configure at least one model in compose_litellm_providers or compose_litellm_config.model_list; database environment settings are not supported."
   when: "'litellm' in compose_apps"
 
+- name: Validate Vane backends and chat retention
+  tags: composeupdate
+  ansible.builtin.assert:
+    that:
+      - "'litellm' in compose_apps"
+      - compose_vane_searxng_url is match('^https?://.+')
+      - compose_vane_chat_models | length > 0
+      - compose_vane_retention_minutes is integer
+      - compose_vane_retention_minutes >= 0
+    fail_msg: "Vane requires LiteLLM in the same stack, a SearXNG base URL, at least one chat model and nonnegative retention minutes."
+  when: "'vane' in compose_apps"
+
 - name: Render compose application definitions
   tags: composeupdate
   become: true
