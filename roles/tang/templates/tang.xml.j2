@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policy target="CONTINUE" priority="-100">
+  <short>Tang source allowlist</short>
+  <ingress-zone name="ANY"/>
+  <egress-zone name="HOST"/>
+{% for source in tang_allowed_sources %}
+  <rule family="{{ 'ipv6' if ':' in source else 'ipv4' }}" priority="-10">
+    <source address="{{ source | e }}"/>
+    <port port="{{ tang_port }}" protocol="tcp"/>
+    <accept/>
+  </rule>
+{% endfor %}
+  <rule priority="-5">
+    <port port="{{ tang_port }}" protocol="tcp"/>
+    <drop/>
+  </rule>
+</policy>
