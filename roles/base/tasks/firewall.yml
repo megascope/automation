@@ -79,7 +79,7 @@
     - port: 9993/udp
       enabled: "{{ firewall_zerotier }}"
     - port: 41641/udp
-      enabled: "{{ firewall_tailscale }}"
+      enabled: "{{ firewall_tailscale_open_port }}"
     - port: 60000-61000/udp
       enabled: "{{ firewall_mosh }}"
   loop_control:

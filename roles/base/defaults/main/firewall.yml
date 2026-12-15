@@ -5,6 +5,8 @@ firewall_enable: false
 firewall_ssh: true
 firewall_zerotier: false
 firewall_tailscale: false
+# Allow trusting the tunnel without opening the UDP listener on physical interfaces.
+firewall_tailscale_open_port: "{{ firewall_tailscale }}"
 firewall_mosh: false
 firewall_http: false
 # Additional rich rules installed in the managed zone.
@@ -21,7 +23,6 @@ set_ipv6_forwarding: false
 set_forwarding_sysctl_file: /etc/sysctl.d/99-ip-forwarding.conf
 firewall_sysctl_file: "{{ set_forwarding_sysctl_file }}"
 
-# Tailscale is the trusted network. The UDP transport port is still opened in
-# firewall_zone because those packets arrive through a physical interface.
+# The tunnel interface and the UDP transport use separate firewall zones.
 firewall_tailscale_interface: tailscale0
 firewall_tailscale_zone: trusted
