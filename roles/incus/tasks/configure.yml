@@ -199,7 +199,7 @@
     {% endfor %}
   when: incus_default_profile_nic_current != incus_default_profile_nic
 
-- name: Trust the Incus and Compose bridges in firewalld
+- name: Assign the Incus and Compose bridges to their firewalld zone
   become: true
   ansible.posix.firewalld:
     zone: "{{ incus_firewalld_zone }}"
@@ -208,7 +208,9 @@
     permanent: true
     immediate: true
   loop: "{{ ([incus_bridge_name] + (incus_compose_firewalld_interfaces if incus_compose_install | bool else [])) | unique }}"
-  when: firewall_enable | default(false) | bool
+  when:
+    - firewall_enable | default(false) | bool
+    - incus_firewalld_zone is not none
 
 - name: Read the Incus API listen address
   become: true

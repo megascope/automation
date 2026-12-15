@@ -39,6 +39,16 @@
   when: firewall_zone_created is changed
   changed_when: true
 
+- name: Configure additional firewall rules
+  become: true
+  ansible.posix.firewalld:
+    zone: "{{ firewall_zone }}"
+    rich_rule: "{{ item }}"
+    state: enabled
+    permanent: true
+    immediate: true
+  loop: "{{ firewall_rich_rules }}"
+
 - name: Configure managed firewall services
   become: true
   ansible.posix.firewalld:

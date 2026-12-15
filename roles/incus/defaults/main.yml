@@ -4,6 +4,7 @@ incus_admin_users:
 incus_storage_backend: dir
 incus_storage_pools: []
 incus_bridge_name: incusbr0
+# Set to null to leave bridges in their existing firewalld zones.
 incus_firewalld_zone: trusted
 # firewalld uses a trailing + to match dynamically named Compose bridges.
 incus_compose_firewalld_interfaces:

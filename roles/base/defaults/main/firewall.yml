@@ -7,6 +7,8 @@ firewall_zerotier: false
 firewall_tailscale: false
 firewall_mosh: false
 firewall_http: false
+# Additional rich rules installed in the managed zone.
+firewall_rich_rules: []
 
 # A dedicated zone avoids inheriting distribution-specific services from
 # firewalld's built-in public zone. Unmatched traffic is dropped.
