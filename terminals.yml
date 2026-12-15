@@ -1,0 +1,8 @@
+# Target an existing Open WebUI stack without redeploying its other services.
+- hosts: container_hosts
+  tasks:
+    - name: Deploy managed chat workspaces
+      ansible.builtin.include_role:
+        name: compose_apps
+        tasks_from: deploy_terminals
+      when: compose_terminals_enabled | default(false)

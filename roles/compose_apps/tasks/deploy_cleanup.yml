@@ -1,0 +1,28 @@
+- name: Install Open WebUI cleanup
+  ansible.builtin.import_tasks: openwebui_cleanup.yml
+
+- name: Install Vane cleanup
+  ansible.builtin.import_tasks: vane_tasks.yml
+
+- name: Render Open WebUI with the cleanup service
+  ansible.builtin.template:
+    src: openwebui.yml.j2
+    dest: "{{ compose_project_root }}/openwebui/compose.yaml"
+    mode: '0600'
+  diff: false
+
+- name: Preview the retention policy before starting the sweeper
+  ansible.builtin.command:
+    argv: ["{{ compose_project_root }}/openwebui/stack", run, --rm, --no-deps, -T, openwebui-cleanup, --preview]
+  changed_when: false
+  register: cleanup_preview
+
+- name: Report eligible chat count
+  ansible.builtin.debug:
+    msg: "{{ cleanup_preview.stdout_lines | last }}"
+  when: not ansible_check_mode
+
+- name: Refresh only the cleanup services and their mounted scripts
+  ansible.builtin.command:
+    argv: ["{{ compose_project_root }}/openwebui/stack", up, -d, --no-deps, --force-recreate, vane-cleanup, openwebui-cleanup]
+  when: not (cleanup_preview_only | default(false) | bool)

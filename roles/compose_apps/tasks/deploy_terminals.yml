@@ -1,0 +1,23 @@
+- name: Check the existing Docker stack
+  ansible.builtin.assert:
+    that:
+      - compose_runtime == 'docker'
+      - "'open-terminal' in openwebui_merge_containers"
+      - compose_open_terminal_api_key | length > 0
+  no_log: true
+
+- name: Render only Open WebUI and its machine controller
+  ansible.builtin.template:
+    src: "{{ item }}.yml.j2"
+    dest: "{{ compose_project_root }}/{{ item }}/compose.yaml"
+    mode: '0600'
+  loop: [open-terminal, openwebui]
+  diff: false
+
+- ansible.builtin.import_tasks: open_terminal_tasks.yml
+
+- name: Connect Open WebUI to the provisioned orchestrator
+  ansible.builtin.command:
+    argv: ["{{ compose_project_root }}/openwebui/stack", up, -d, --no-deps, --wait, --wait-timeout, "180", openwebui]
+  register: webui_up
+  changed_when: "'Started' in webui_up.stderr"

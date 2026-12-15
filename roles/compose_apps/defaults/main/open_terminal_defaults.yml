@@ -1,6 +1,7 @@
 # renovate: datasource=docker depName=ghcr.io/open-webui/open-terminal
 compose_open_terminal_version: "0.19.1-agents@sha256:1beab0c2b072ca8e478d634e6b7d7d33d9375a4e9eaae6fd4f89c67fadb06f3b"
 compose_open_terminal_api_key: ""
+compose_open_terminal_persist_home: true
 compose_open_terminal_cpus: 2
 compose_open_terminal_memory: 4g
 compose_open_terminal_pids_limit: 512
@@ -11,9 +12,21 @@ open_terminal_merge_containers: []
 compose_openwebui_terminal_connections:
   - id: open-terminal
     name: Open Terminal
-    url: http://open-terminal:8000
+    url: "http://open-terminal:{{ 3000 if compose_terminals_enabled else 8000 }}"
     auth_type: bearer
     key: "{{ compose_open_terminal_api_key }}"
-    server_type: terminal
+    server_type: "{{ 'orchestrator' if compose_terminals_enabled else 'terminal' }}"
     config:
       access_grants: []
+
+# Keep the Compose service identity when switching to managed workspaces.
+compose_terminals_enabled: false
+compose_open_terminal_tasks: "{{ compose_terminals_enabled }}"
+# renovate: datasource=docker depName=ghcr.io/open-webui/terminals
+compose_terminals_version: "latest@sha256:400ccaf3885e0e92a1c63e0b6738400370f4c6b1446db45e14168af9fceb5294"
+compose_terminals_network: open-terminal-workers
+compose_terminals_idle_timeout_minutes: 15
+compose_terminals_retention_period_minutes: 1440
+compose_terminals_max_lifetime_minutes: 0
+compose_terminals_memory: 4Gi
+compose_terminals_image: "ghcr.io/open-webui/open-terminal:{{ compose_open_terminal_version }}"

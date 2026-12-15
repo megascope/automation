@@ -36,3 +36,7 @@
     - compose_openwebui_existing.rc == 0
     - (compose_openwebui_existing.stdout | from_json | first).State.Running
   no_log: true
+
+- name: Configure automatic chat retention
+  ansible.builtin.import_tasks: openwebui_cleanup.yml
+  when: compose_openwebui_retention_minutes > 0

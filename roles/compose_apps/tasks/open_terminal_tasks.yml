@@ -1,0 +1,60 @@
+- name: Validate machine lifecycle settings
+  ansible.builtin.assert:
+    that:
+      - compose_terminals_idle_timeout_minutes is integer and compose_terminals_idle_timeout_minutes >= 0
+      - compose_terminals_retention_period_minutes is integer and compose_terminals_retention_period_minutes >= 0
+      - compose_terminals_max_lifetime_minutes is integer and compose_terminals_max_lifetime_minutes >= 0
+
+- name: Start the Docker orchestrator before provisioning the chat template
+  ansible.builtin.command:
+    argv:
+      - "{{ compose_project_root }}/openwebui/stack"
+      - up
+      - -d
+      - --no-deps
+      - --wait
+      - --wait-timeout
+      - "120"
+      - open-terminal
+  register: terminals_up
+  changed_when: "'Started' in terminals_up.stderr"
+
+- name: Reconcile the managed chat template without resetting existing workspaces
+  ansible.builtin.command:
+    argv:
+      - "{{ compose_project_root }}/openwebui/stack"
+      - exec
+      - -T
+      - open-terminal
+      - python
+      - "-"
+    stdin: |
+      import json, os, urllib.request
+
+      def api(path="", method="GET", data=None):
+          req = urllib.request.Request(
+              "http://localhost:3000/api/v1/machines/templates" + path,
+              method=method,
+              headers={"Authorization": "Bearer " + os.environ["MACHINES_API_KEY"],
+                       "Content-Type": "application/json"},
+              data=json.dumps(data).encode() if data is not None else None)
+          with urllib.request.urlopen(req, timeout=15) as response:
+              return json.load(response)
+
+      desired = dict(name="Chat workspace", scope="chat", image=os.environ["MACHINES_IMAGE"],
+                     cpu_limit=os.environ["MACHINES_MAX_CPU"], memory_limit=os.environ["MACHINES_MAX_MEMORY"],
+                     idle_timeout_minutes=int(os.environ["MACHINES_IDLE_TIMEOUT_MINUTES"]),
+                     retention_period_minutes=int(os.environ["MACHINES_RETENTION_PERIOD_MINUTES"]),
+                     max_lifetime_minutes=int(os.environ["MACHINES_MAX_LIFETIME_MINUTES"]))
+      current = next((t for t in api() if t["id"] == "chat"), None)
+      if current is None:
+          current = api(method="POST", data=dict(id="chat", data=desired))
+          print("created")
+      elif not desired.items() <= current["data"].items():
+          current = api("/chat", "PATCH", desired)
+          print("updated")
+      if not desired.items() <= current["data"].items():
+          raise RuntimeError("Orchestrator did not accept the requested settings")
+  register: terminals_template
+  changed_when: "terminals_template.stdout in ['created', 'updated']"
+  when: not ansible_check_mode

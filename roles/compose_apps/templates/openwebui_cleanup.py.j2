@@ -1,0 +1,60 @@
+"""Expire idle conversations across all accounts on the local SQLite backend."""
+import asyncio
+import os
+import secrets
+import sys
+import time
+
+# The offline model layer requires a key but never authenticates requests.
+os.environ["WEBUI_SECRET_KEY"] = secrets.token_hex(32)
+os.environ["ENABLE_DB_MIGRATIONS"] = "False"
+os.environ["DATABASE_ENABLE_SESSION_SHARING"] = "True"
+
+from sqlalchemy import or_, select, text
+from open_webui.internal.db import get_async_db, DATABASE_ENABLE_SESSION_SHARING
+from open_webui.models.chats import Chat, ChatMessage, Chats
+
+
+async def sweep(preview=False):
+    if not DATABASE_ENABLE_SESSION_SHARING:
+        raise RuntimeError("Chat deletion must use the transaction that checked activity")
+    cutoff = int(time.time()) - int(os.environ["RETENTION_MINUTES"]) * 60
+    active_message = select(ChatMessage.id).where(
+        ChatMessage.chat_id == Chat.id,
+        or_(ChatMessage.updated_at > cutoff, ChatMessage.created_at > cutoff,
+            (ChatMessage.role == "assistant") & ChatMessage.done.is_(False)),
+    ).exists()
+    expired = select(Chat.id).where(
+        Chat.created_at <= cutoff, Chat.updated_at <= cutoff,
+        Chat.timer_at.is_(None), ~active_message,
+    )
+    async with get_async_db() as db:
+        candidates = (await db.scalars(expired)).all()
+    print(f"Eligible chats: {len(candidates)}", flush=True)
+    if preview:
+        return
+    deleted = 0
+    for chat_id in candidates:
+        async with get_async_db() as db:
+            # Serialize the final activity check with writers, one chat at a time.
+            await db.execute(text("BEGIN IMMEDIATE"))
+            if await db.scalar(expired.where(Chat.id == chat_id)) is None:
+                await db.rollback()
+                continue
+            if not await Chats.delete_chat_by_id(chat_id, db=db):
+                raise RuntimeError("Open WebUI chat deletion failed")
+            deleted += 1
+    print(f"Deleted chats: {deleted}", flush=True)
+
+
+async def main():
+    if "--preview" in sys.argv:
+        await sweep(preview=True)
+        return
+    while True:
+        await sweep()
+        await asyncio.sleep(int(os.environ["INTERVAL_MINUTES"]) * 60)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

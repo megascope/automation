@@ -58,5 +58,40 @@ services:
         condition: service_started
 {% endfor %}
 {% endif %}
+{% if compose_openwebui_retention_minutes > 0 %}
+  openwebui-cleanup:
+    image: ghcr.io/open-webui/open-webui:{{ compose_openwebui_version }}
+    restart: unless-stopped
+    depends_on:
+      openwebui:
+        condition: service_healthy
+    network_mode: none
+    user: {{ compose_openwebui_security.user | to_json }}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777
+    healthcheck:
+      disable: true
+    environment:
+      HOME: /tmp
+      STATIC_DIR: /tmp/static
+      CORS_ALLOW_ORIGIN: http://localhost
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /app/backend
+      RETENTION_MINUTES: "{{ compose_openwebui_retention_minutes }}"
+      INTERVAL_MINUTES: "{{ compose_openwebui_cleanup_interval_minutes }}"
+    volumes:
+      - openwebui-data:/app/backend/data
+    configs:
+      - source: openwebui-cleanup-script
+        target: /cleanup.py
+    entrypoint: ["python", "-u", "/cleanup.py"]
+
+configs:
+  openwebui-cleanup-script:
+    file: {{ (compose_project_root ~ '/openwebui/cleanup.py') | to_json }}
+{% endif %}
 volumes:
   openwebui-data:

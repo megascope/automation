@@ -1,3 +1,6 @@
+{% if compose_terminals_enabled %}
+{% include "terminals.yml.j2" %}
+{% else %}
 services:
   open-terminal:
     image: ghcr.io/open-webui/open-terminal:{{ compose_open_terminal_version }}
@@ -10,8 +13,10 @@ services:
     shm_size: 512m
     environment:
       OPEN_TERMINAL_API_KEY: {{ compose_open_terminal_api_key | replace('$', '$$') | to_json }}
+{% if compose_open_terminal_persist_home %}
     volumes:
       - open-terminal-home:/home/user
+{% endif %}
     networks:
       - open-terminal
     healthcheck:
@@ -21,8 +26,11 @@ services:
       retries: 4
       start_period: 15s
 
+{% if compose_open_terminal_persist_home %}
 volumes:
   open-terminal-home:
 
+{% endif %}
 networks:
   open-terminal:
+{% endif %}

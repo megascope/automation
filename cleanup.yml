@@ -1,0 +1,10 @@
+- hosts: container_hosts
+  gather_facts: true
+  tasks:
+    - name: Update the combined Open WebUI and Vane cleanup services
+      ansible.builtin.include_role:
+        name: compose_apps
+        tasks_from: deploy_cleanup
+      when:
+        - compose_openwebui_retention_minutes | default(0) > 0
+        - compose_vane_retention_minutes | default(0) > 0
