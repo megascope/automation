@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policy target="CONTINUE">
+  <ingress-zone name="incus-bridge"/>
+  <egress-zone name="{{ incus_firewalld_ipv4_egress_zone | e }}"/>
+  <rule family="ipv4">
+    <source address="0.0.0.0/0"/>
+    <accept/>
+  </rule>
+</policy>

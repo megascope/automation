@@ -24,6 +24,10 @@
     enabled: true
     state: started
 
+- name: Restrict physical ingress before enabling services
+  ansible.builtin.include_tasks: ingress.yml
+  when: firewall_ingress_interfaces | length > 0
+
 - name: Create the Ansible-managed firewall zone
   become: true
   ansible.posix.firewalld:

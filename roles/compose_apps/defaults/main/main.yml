@@ -17,6 +17,8 @@ compose_recreate_flags:
 # Applications not listed here are allowed on both runtimes. Add an entry when
 # a compose definition relies on a runtime-specific API or feature.
 compose_app_runtimes:
+  open-terminal:
+    - docker
   portainer:
     - docker
   portainer-agent:

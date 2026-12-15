@@ -199,6 +199,12 @@
     {% endfor %}
   when: incus_default_profile_nic_current != incus_default_profile_nic
 
+- name: Configure the dedicated Incus bridge firewall
+  ansible.builtin.include_tasks: firewall.yml
+  when:
+    - firewall_enable | default(false) | bool
+    - incus_firewalld_zone == 'incus-bridge'
+
 - name: Assign the Incus and Compose bridges to their firewalld zone
   become: true
   ansible.posix.firewalld:
@@ -211,6 +217,7 @@
   when:
     - firewall_enable | default(false) | bool
     - incus_firewalld_zone is not none
+    - incus_firewalld_zone != 'incus-bridge'
 
 - name: Read the Incus API listen address
   become: true

@@ -19,5 +19,5 @@ compose_openwebui_litellm_environment:
   ENABLE_PERSISTENT_CONFIG: "False"
 compose_openwebui_uri: http://localhost:3000
 compose_openwebui_depends_on: "{{ ['litellm'] if 'litellm' in compose_apps else [] }}"
-# One Compose stack gives both services the same default network and service DNS.
-openwebui_merge_containers: "{{ ['openwebui', 'litellm'] if 'litellm' in compose_apps else ['openwebui'] }}"
+# The first file keeps the existing Open WebUI Compose project name.
+openwebui_merge_containers: "{{ ['openwebui'] + (['litellm'] if 'litellm' in compose_apps else []) + (['open-terminal'] if 'open-terminal' in compose_apps else []) }}"

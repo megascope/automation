@@ -1,0 +1,44 @@
+- name: Require the LAN subnet and keep Tailscale outside the ingress filter
+  ansible.builtin.assert:
+    that:
+      - firewall_lan_ipv4 is string and firewall_lan_ipv4 | length > 0
+      - firewall_tailscale_interface not in firewall_ingress_interfaces
+
+- name: Install and validate the LAN ingress filter
+  become: true
+  ansible.builtin.template:
+    src: lan-ingress.nft.j2
+    dest: /etc/lan-ingress.nft
+    mode: '0644'
+    validate: /usr/sbin/nft --check --file %s
+  register: ingress_filter_rules
+
+- name: Load the LAN ingress filter before networking starts
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/lan-ingress.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Restrict inbound connections on LAN interfaces and bridge ports
+      DefaultDependencies=no
+      After=local-fs.target
+      Before=network-pre.target firewalld.service incus.service
+      Wants=network-pre.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft --file /etc/lan-ingress.nft
+
+      [Install]
+      WantedBy=sysinit.target
+  register: ingress_filter_unit
+
+- name: Enable and apply the LAN ingress filter
+  become: true
+  ansible.builtin.systemd_service:
+    name: lan-ingress.service
+    daemon_reload: "{{ ingress_filter_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if ingress_filter_rules.changed or ingress_filter_unit.changed else 'started' }}"

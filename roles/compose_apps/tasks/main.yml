@@ -86,6 +86,17 @@
     fail_msg: "Vane requires LiteLLM in the same stack, a SearXNG base URL, at least one chat model and nonnegative retention minutes."
   when: "'vane' in compose_apps"
 
+- name: Validate Open Terminal stack configuration
+  tags: composeupdate
+  ansible.builtin.assert:
+    that:
+      - "'openwebui' in compose_apps"
+      - "'open-terminal' in openwebui_merge_containers"
+      - compose_open_terminal_api_key | length > 0
+    fail_msg: Open Terminal requires the Open WebUI stack and a configured API key.
+  when: "'open-terminal' in compose_apps"
+  no_log: true
+
 - name: Render compose application definitions
   tags: composeupdate
   become: true

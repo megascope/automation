@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Incus bridges</short>
+{% set compose = incus_compose_firewalld_interfaces if incus_compose_install | bool else [] %}
+{# Avoid duplicate rules and reloads as Compose creates or removes bridges. #}
+{% set bridges = incus_managed_bridges | reject('match', '^ic-') | list if 'ic-+' in compose else incus_managed_bridges %}
+{% for bridge in ([incus_bridge_name] + compose + bridges) | unique | sort %}
+  <interface name="{{ bridge | e }}"/>
+{% endfor %}
+  <service name="dns"/>
+  <service name="dhcp"/>
+  <service name="dhcpv6"/>
+  <rule family="ipv6" priority="100">
+    <source address="::/0"/>
+    <drop/>
+  </rule>
+</zone>

@@ -26,3 +26,8 @@ firewall_sysctl_file: "{{ set_forwarding_sysctl_file }}"
 # The tunnel interface and the UDP transport use separate firewall zones.
 firewall_tailscale_interface: tailscale0
 firewall_tailscale_zone: trusted
+
+# Optional LAN-only ingress policy. Include the L3 interface and physical
+# bridge ports, never the Tailscale tunnel or guest interfaces.
+firewall_ingress_interfaces: []
+firewall_lan_ipv4: null

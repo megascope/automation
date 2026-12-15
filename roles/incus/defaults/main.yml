@@ -5,7 +5,10 @@ incus_storage_backend: dir
 incus_storage_pools: []
 incus_bridge_name: incusbr0
 # Set to null to leave bridges in their existing firewalld zones.
+# Select incus-bridge to manage a dedicated DNS/DHCP zone.
 incus_firewalld_zone: trusted
+# Optional destination zone for IPv4 forwarding from incus-bridge.
+incus_firewalld_ipv4_egress_zone: null
 # firewalld uses a trailing + to match dynamically named Compose bridges.
 incus_compose_firewalld_interfaces:
   - icompose0

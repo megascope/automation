@@ -1,0 +1,19 @@
+# renovate: datasource=docker depName=ghcr.io/open-webui/open-terminal
+compose_open_terminal_version: "0.19.1-agents@sha256:1beab0c2b072ca8e478d634e6b7d7d33d9375a4e9eaae6fd4f89c67fadb06f3b"
+compose_open_terminal_api_key: ""
+compose_open_terminal_cpus: 2
+compose_open_terminal_memory: 4g
+compose_open_terminal_pids_limit: 512
+
+# Open WebUI's stack helper owns the terminal service.
+open_terminal_merge_containers: []
+
+compose_openwebui_terminal_connections:
+  - id: open-terminal
+    name: Open Terminal
+    url: http://open-terminal:8000
+    auth_type: bearer
+    key: "{{ compose_open_terminal_api_key }}"
+    server_type: terminal
+    config:
+      access_grants: []

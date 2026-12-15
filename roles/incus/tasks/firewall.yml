@@ -1,0 +1,47 @@
+- name: Read Incus networks
+  become: true
+  ansible.builtin.command: incus network list --format json
+  register: incus_networks
+  changed_when: false
+  check_mode: false
+
+- name: Configure DNS and DHCP on managed Incus bridges
+  become: true
+  ansible.builtin.template:
+    src: incus-bridge.xml.j2
+    dest: /etc/firewalld/zones/incus-bridge.xml
+    mode: '0644'
+  vars:
+    incus_managed_bridges: >-
+      {{ incus_networks.stdout | from_json | selectattr('managed')
+         | selectattr('type', 'equalto', 'bridge') | map(attribute='name') | list }}
+  register: incus_bridge_zone
+
+- name: Configure outbound IPv4 forwarding for Incus
+  become: true
+  ansible.builtin.template:
+    src: incus-egress.xml.j2
+    dest: /etc/firewalld/policies/incus-egress.xml
+    mode: '0644'
+  when: incus_firewalld_ipv4_egress_zone is not none
+  register: incus_egress_policy
+
+- name: Remove disabled Incus forwarding policy
+  become: true
+  ansible.builtin.file:
+    path: /etc/firewalld/policies/incus-egress.xml
+    state: absent
+  when: incus_firewalld_ipv4_egress_zone is none
+  register: incus_egress_removed
+
+- name: Validate and load Incus firewall changes
+  become: true
+  when: incus_bridge_zone.changed or incus_egress_policy.changed or incus_egress_removed.changed
+  block:
+    - name: Validate permanent firewall configuration
+      ansible.builtin.command: firewall-cmd --check-config
+      changed_when: false
+
+    - name: Load Incus firewall configuration
+      ansible.builtin.command: firewall-cmd --reload
+      changed_when: true

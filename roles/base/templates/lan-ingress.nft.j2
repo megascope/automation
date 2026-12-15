@@ -1,0 +1,17 @@
+# Apply the same policy before host DNAT and to frames switched directly to guests.
+# Tailscale and Incus originate on separate interfaces. Firewalld selects services.
+define uplinks = { {{ firewall_ingress_interfaces | map('to_json') | join(', ') }} }
+{% for family, hook in [('inet', 'prerouting priority -150'), ('bridge', 'forward priority 0')] %}
+destroy table {{ family }} lan_ingress
+table {{ family }} lan_ingress {
+    chain ingress {
+        type filter hook {{ hook }}; policy accept;
+        iifname != $uplinks return
+        ct state established,related return
+        ip saddr != {{ firewall_lan_ipv4 }} counter drop
+        icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } return
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 return
+        ip6 saddr ::/0 counter drop
+    }
+}
+{% endfor %}

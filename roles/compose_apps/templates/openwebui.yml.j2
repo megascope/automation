@@ -28,18 +28,30 @@ services:
 {% endif %}
     volumes:
       - openwebui-data:/app/backend/data
+{% if 'open-terminal' in compose_apps %}
+    networks:
+      - default
+      - open-terminal
+{% endif %}
     environment:
       WEBUI_URL: {{ compose_openwebui_uri | to_json }}
 {% set connection_environment = compose_openwebui_litellm_environment if 'litellm' in compose_apps else {} %}
+{% if 'open-terminal' in compose_apps %}
+{% set connection_environment = connection_environment | combine({'ENABLE_PERSISTENT_CONFIG': 'False', 'TERMINAL_SERVER_CONNECTIONS': compose_openwebui_terminal_connections | to_json}) %}
+{% endif %}
 {% for key, value in (connection_environment | combine(compose_openwebui_environment)).items() %}
       {{ key }}: {{ (value | replace('$', '$$') if value is string else value) | to_json }}
 {% endfor %}
 
-{% if compose_openwebui_depends_on or compose_openwebui_nonroot_init %}
+{% if compose_openwebui_depends_on or compose_openwebui_nonroot_init or 'open-terminal' in compose_apps %}
     depends_on:
 {% if compose_openwebui_nonroot_init %}
       openwebui-init:
         condition: service_completed_successfully
+{% endif %}
+{% if 'open-terminal' in compose_apps %}
+      open-terminal:
+        condition: service_healthy
 {% endif %}
 {% for service in compose_openwebui_depends_on %}
       {{ service }}:
