@@ -34,9 +34,28 @@
   when: incus_firewalld_ipv4_egress_zone is none
   register: incus_egress_removed
 
+- name: Allow selected Incus connections to Tailscale peers
+  become: true
+  ansible.builtin.template:
+    src: incus-tailnet.xml.j2
+    dest: /etc/firewalld/policies/incus-tailnet.xml
+    mode: '0644'
+  when: incus_firewalld_tailnet_rules | length > 0
+  register: incus_tailnet_policy
+
+- name: Remove unused Incus Tailscale policy
+  become: true
+  ansible.builtin.file:
+    path: /etc/firewalld/policies/incus-tailnet.xml
+    state: absent
+  when: incus_firewalld_tailnet_rules | length == 0
+  register: incus_tailnet_removed
+
 - name: Validate and load Incus firewall changes
   become: true
-  when: incus_bridge_zone.changed or incus_egress_policy.changed or incus_egress_removed.changed
+  when: >-
+    incus_bridge_zone.changed or incus_egress_policy.changed or incus_egress_removed.changed
+    or incus_tailnet_policy.changed or incus_tailnet_removed.changed
   block:
     - name: Validate permanent firewall configuration
       ansible.builtin.command: firewall-cmd --check-config

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policy target="CONTINUE">
+  <ingress-zone name="incus-bridge"/>
+  <egress-zone name="{{ firewall_tailscale_zone | default('trusted') | e }}"/>
+{% for rule in incus_firewalld_tailnet_rules %}
+  <rule family="ipv4">
+    <source address="{{ rule.source | e }}"/>
+    <destination address="{{ rule.destination | e }}"/>
+    <port port="{{ rule.port | int }}" protocol="tcp"/>
+    <accept/>
+  </rule>
+{% endfor %}
+</policy>
