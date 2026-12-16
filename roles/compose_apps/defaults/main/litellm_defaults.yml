@@ -1,7 +1,7 @@
 compose_litellm_tasks: true
 # Override with a pinned release tag for reproducible deployments.
 # renovate: datasource=docker depName=ghcr.io/berriai/litellm
-compose_litellm_version: "1.112.2@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f"
+compose_litellm_version: "1.114.0@sha256:083269b7619034e75be8fbbd04aa05abadcdd509cc48b786338bd81bf5754ab4"
 # Compose service security settings, supplied by inventory for the chosen image.
 compose_litellm_security: {}
 compose_litellm_ports:
