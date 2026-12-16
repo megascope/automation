@@ -28,14 +28,19 @@ services:
 {% endif %}
     volumes:
       - openwebui-data:/app/backend/data
-{% if 'open-terminal' in compose_apps %}
+{% if 'open-terminal' in compose_apps or 'credential-proxy' in compose_apps %}
     networks:
       - default
+{% if 'credential-proxy' in compose_apps %}
+      - inference
+{% endif %}
+{% if 'open-terminal' in compose_apps %}
       - open-terminal
+{% endif %}
 {% endif %}
     environment:
       WEBUI_URL: {{ compose_openwebui_uri | to_json }}
-{% set connection_environment = compose_openwebui_litellm_environment if 'litellm' in compose_apps else {} %}
+{% set connection_environment = compose_openwebui_proxy_environment if 'credential-proxy' in compose_apps else {} %}
 {% if 'open-terminal' in compose_apps %}
 {% set connection_environment = connection_environment | combine({'ENABLE_PERSISTENT_CONFIG': 'False', 'TERMINAL_SERVER_CONNECTIONS': compose_openwebui_terminal_connections | to_json}) %}
 {% endif %}

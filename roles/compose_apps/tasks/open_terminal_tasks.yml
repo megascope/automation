@@ -5,13 +5,29 @@
       - compose_terminals_retention_period_minutes is integer and compose_terminals_retention_period_minutes >= 0
       - compose_terminals_max_lifetime_minutes is integer and compose_terminals_max_lifetime_minutes >= 0
 
+# The old host-namespace controller created root-owned SQLite and lock files.
+# Match the remapped data directory without changing user workspace ownership.
+- name: Migrate legacy controller state to the remapped data owner
+  become: true
+  ansible.builtin.shell: |
+    set -eu
+    cd "{{ compose_project_root }}/open-terminal"
+    if [ -d data ] && [ "$(stat -c %u data)" != 0 ]; then
+      find data -maxdepth 1 -user root -type f -name 'terminals.db*' -print -exec chown --reference=data {} +
+      if [ -d data/.terminal-locks ]; then
+        find data/.terminal-locks -user root ! -type l -print -exec chown --reference=data {} +
+      fi
+    fi
+  register: controller_owner
+  changed_when: controller_owner.stdout | length > 0
+  when: compose_userns_remap is truthy
+
 - name: Start the Docker orchestrator before provisioning the chat template
   ansible.builtin.command:
     argv:
       - "{{ compose_project_root }}/openwebui/stack"
       - up
       - -d
-      - --no-deps
       - --wait
       - --wait-timeout
       - "120"

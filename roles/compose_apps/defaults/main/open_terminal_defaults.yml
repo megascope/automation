@@ -30,3 +30,5 @@ compose_terminals_retention_period_minutes: 1440
 compose_terminals_max_lifetime_minutes: 0
 compose_terminals_memory: 4Gi
 compose_terminals_image: "ghcr.io/open-webui/open-terminal:{{ compose_open_terminal_version }}"
+# renovate: datasource=docker depName=tecnativa/docker-socket-proxy
+compose_terminals_socket_proxy_version: "latest@sha256:411fc62cb99f22a1f50d65d8afee6d8c45de5924fa716d1897bcadb5b8bbe19f"

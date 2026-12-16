@@ -7,20 +7,31 @@ compose_openwebui_nonroot_init: false
 compose_openwebui_ports:
   - "127.0.0.1:8080:8080"
 compose_openwebui_environment: {}
-# These connection defaults apply when LiteLLM is enabled on the same host.
-# compose_openwebui_environment can override individual values.
-compose_openwebui_litellm_environment:
+compose_openwebui_proxy_environment:
   ENABLE_OPENAI_API: "True"
   ENABLE_OLLAMA_API: "False"
-  OPENAI_API_BASE_URL: http://litellm:4000/v1
-  OPENAI_API_KEY: "{{ compose_litellm_master_key }}"
-  # Keep connection settings managed by Ansible, including on existing volumes.
-  # Admin UI configuration changes will not persist across restarts.
   ENABLE_PERSISTENT_CONFIG: "False"
+  ENABLE_API_KEYS: "True"
+  USER_PERMISSIONS_FEATURES_API_KEYS: "True"
+  ENABLE_API_KEYS_ENDPOINT_RESTRICTIONS: "True"
+  API_KEYS_ALLOWED_ENDPOINTS: "/api/models,/api/chat/completions,/openai/responses"
+  OPENAI_API_BASE_URLS: >-
+    {%- set urls = [] -%}
+    {%- for name in compose_inference_providers -%}
+      {{- urls.append('http://credential-proxy:8081/' ~ name ~ '/v1') or '' -}}
+    {%- endfor -%}
+    {{ urls | join(';') }}
+  OPENAI_API_KEYS: "{{ (['unused'] * (compose_inference_providers | length)) | join(';') }}"
+  OPENAI_API_CONFIGS: >-
+    {%- set configs = {} -%}
+    {%- for name, provider in compose_inference_providers.items() -%}
+      {{- configs.update({loop.index0 | string: {'prefix_id': name, 'model_ids': provider.models}}) or '' -}}
+    {%- endfor -%}
+    {{ configs | to_json }}
 compose_openwebui_uri: http://localhost:3000
-compose_openwebui_depends_on: "{{ ['litellm'] if 'litellm' in compose_apps else [] }}"
+compose_openwebui_depends_on: "{{ ['credential-proxy'] if 'credential-proxy' in compose_apps else [] }}"
 # The first file keeps the existing Open WebUI Compose project name.
-openwebui_merge_containers: "{{ ['openwebui'] + (['litellm'] if 'litellm' in compose_apps else []) + (['open-terminal'] if 'open-terminal' in compose_apps else []) }}"
+openwebui_merge_containers: "{{ ['openwebui'] + (['credential-proxy'] if 'credential-proxy' in compose_apps else []) + (['open-terminal'] if 'open-terminal' in compose_apps else []) }}"
 
 # Zero disables the local SQLite chat sweep.
 compose_openwebui_retention_minutes: 0

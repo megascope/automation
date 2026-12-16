@@ -1,0 +1,19 @@
+- name: Start Open WebUI before granting Vane access
+  ansible.builtin.command:
+    argv: ["{{ compose_project_root }}/openwebui/stack", up, -d, --wait, --wait-timeout, "240", openwebui]
+  register: webui_started
+  changed_when: "'Started' in webui_started.stderr"
+
+- name: Register the non-admin Vane service account and grant chat model access
+  ansible.builtin.command:
+    argv: [docker, exec, -i, -e, STATIC_DIR=/tmp/static, openwebui, python, "-"]
+    stdin: "{{ lookup('template', 'vane_identity.py.j2') }}"
+  register: vane_identity
+  changed_when: "'provisioned' in vane_identity.stdout_lines"
+  no_log: true
+
+- name: Start Vane with its private inference listener
+  ansible.builtin.command:
+    argv: ["{{ compose_project_root }}/openwebui/stack", up, -d, --no-deps, --wait, vane]
+  register: vane_started
+  changed_when: "'Started' in vane_started.stderr"

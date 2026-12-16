@@ -1,23 +1,10 @@
 services:
-  # Vane returns provider settings to browsers. Keep the master key here
-  # and forward only the inference endpoints used by its OpenAI provider.
-  vane-proxy:
-    image: caddy:{{ compose_caddy_version }}
-    restart: unless-stopped
-    depends_on: [litellm]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    environment:
-      LITELLM_MASTER_KEY: {{ compose_litellm_master_key | replace('$', '$$') | to_json }}
-    configs:
-      - source: vane-proxy-config
-        target: /etc/caddy/Caddyfile
-
   vane:
     image: itzcrazykns1337/vane:{{ compose_vane_version }}
     container_name: vane
     restart: unless-stopped
-    depends_on: [vane-proxy]
+    depends_on: [openwebui, credential-proxy]
+    networks: [vane-egress, vane-inference]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 {% if compose_vane_ports %}
@@ -51,9 +38,9 @@ services:
         const settings = fs.existsSync(path)
           ? JSON.parse(fs.readFileSync(path, 'utf8'))
           : { version: 1, preferences: {}, personalization: {}, modelProviders: [], search: {} };
-        const config = { apiKey: 'vane', baseURL: 'http://vane-proxy:8080/v1' };
+        const config = { apiKey: 'vane', baseURL: 'http://credential-proxy:8080/v1' };
         const provider = {
-          id: 'litellm', name: 'LiteLLM', type: 'openai', config,
+          id: 'openwebui', name: 'Open WebUI', type: 'openai', config,
           hash: crypto.createHash('sha256').update(JSON.stringify(config)).digest('hex'),
           chatModels: JSON.parse(process.env.VANE_CHAT_MODELS).map(key => ({ key, name: key })),
           embeddingModels: []
@@ -91,31 +78,18 @@ services:
         exec busybox crond -f -d 8 -c /tmp/crontabs
 {% endif %}
 
-configs:
 {% if compose_vane_retention_minutes > 0 %}
+configs:
   vane-cleanup-script:
     file: {{ (compose_project_root ~ '/vane/cleanup.mjs') | to_json }}
 {% endif %}
-  vane-proxy-config:
-    content: |
-      {
-          admin off
-          persist_config off
-      }
-      :8080 {
-          @inference {
-              method POST
-              path /v1/chat/completions /v1/responses
-          }
-          handle @inference {
-              reverse_proxy litellm:4000 {
-                  header_up Authorization "Bearer {env.LITELLM_MASTER_KEY}"
-              }
-          }
-          handle {
-              respond 404
-          }
-      }
+networks:
+  vane-egress:
+  vane-inference:
+    internal: true
+    ipam:
+      config:
+        - subnet: {{ compose_vane_proxy_subnet }}
 
 {% if not compose_vane_temporary %}
 volumes:

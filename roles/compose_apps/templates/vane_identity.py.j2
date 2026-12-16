@@ -1,0 +1,52 @@
+"""Reconcile the Vane identity using the installed Open WebUI models."""
+import asyncio
+import os
+import secrets
+from pathlib import Path
+
+os.environ["WEBUI_SECRET_KEY"] = Path(os.environ["WEBUI_SECRET_KEY_FILE"]).read_text().strip()
+from open_webui.models.access_grants import AccessGrants
+from open_webui.models.auths import Auths
+from open_webui.models.models import ModelForm, Models
+from open_webui.models.users import Users
+from open_webui.utils.auth import get_password_hash
+
+
+async def provision():
+    key = {{ vane_key.stdout | to_json }}
+    models = {{ compose_vane_chat_models | to_json }}
+    owner = await Users.get_first_user()
+    if not owner or owner.role != "admin":
+        raise RuntimeError("Initialize an Open WebUI administrator first")
+    email = "vane-service@localhost.invalid"
+    user = await Users.get_user_by_email(email)
+    changed = False
+    if not user:
+        user = await Auths.insert_new_auth(
+            email, await get_password_hash(secrets.token_urlsafe(32)), "Vane service", role="user"
+        )
+        changed = True
+    if not user or user.role != "user" or user.name != "Vane service":
+        raise RuntimeError("Unexpected Vane service account")
+    if not await Users.get_user_by_api_key(key):
+        if not await Users.update_user_api_key_by_id(user.id, key):
+            raise RuntimeError("Failed to provision Vane API key")
+        changed = True
+    if (await Users.get_user_by_api_key(key)).id != user.id:
+        raise RuntimeError("Vane key belongs to a different user")
+    granted = await AccessGrants.get_accessible_resource_ids(
+        user_id=user.id, resource_type="model", resource_ids=models,
+        permission="read", user_group_ids=set()
+    )
+    for model_id in models:
+        if model_id in granted:
+            continue
+        if not await Models.get_model_by_id(model_id):
+            form = ModelForm(id=model_id, name=model_id, meta={}, params={})
+            await Models.insert_new_model(form, owner.id)
+        await AccessGrants.grant_access("model", model_id, "user", user.id, "read")
+        changed = True
+    print("provisioned" if changed else "unchanged")
+
+
+asyncio.run(provision())

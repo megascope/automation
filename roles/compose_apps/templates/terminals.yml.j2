@@ -1,14 +1,28 @@
 services:
-  open-terminal:
-    image: ghcr.io/open-webui/terminals:{{ compose_terminals_version }}
+  terminal-socket-proxy:
+    image: tecnativa/docker-socket-proxy:{{ compose_terminals_socket_proxy_version }}
     restart: unless-stopped
 {% if compose_userns_remap %}
-    # Only the controller needs host IDs to access the Docker socket.
     userns_mode: host
 {% endif %}
     security_opt: ["no-new-privileges:true"]
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      POST: "1"
+      EVENTS: "0"
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [terminal-control]
+  open-terminal:
+    image: ghcr.io/open-webui/terminals:{{ compose_terminals_version }}
+    restart: unless-stopped
+    depends_on: [terminal-socket-proxy]
+    security_opt: ["no-new-privileges:true"]
     cap_drop: [NET_RAW]
     environment:
+      DOCKER_HOST: tcp://terminal-socket-proxy:2375
       MACHINES_API_KEY: {{ compose_open_terminal_api_key | replace('$', '$$') | to_json }}
       MACHINES_BACKEND: docker
       MACHINES_ENABLE_UI: "false"
@@ -22,11 +36,11 @@ services:
       MACHINES_RETENTION_PERIOD_MINUTES: "{{ compose_terminals_retention_period_minutes }}"
       MACHINES_MAX_LIFETIME_MINUTES: "{{ compose_terminals_max_lifetime_minutes }}"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - "{{ compose_project_root }}/open-terminal/data:/app/data"
     networks:
       - open-terminal
       - workers
+      - terminal-control
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/health', timeout=3)"]
       interval: 10s
@@ -35,6 +49,8 @@ services:
       start_period: 15s
 
 networks:
+  terminal-control:
+    internal: true
   open-terminal:
   workers:
     name: {{ compose_terminals_network | to_json }}
