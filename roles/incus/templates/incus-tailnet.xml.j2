@@ -2,9 +2,9 @@
 <policy target="CONTINUE">
   <ingress-zone name="incus-bridge"/>
   <egress-zone name="{{ firewall_tailscale_zone | default('trusted') | e }}"/>
-{% for rule in incus_firewalld_tailnet_rules %}
+{% for rule in incus_firewalld_tailnet_rules if rule.app is undefined or rule.app in incus_app_sources %}
   <rule family="ipv4">
-    <source address="{{ rule.source | e }}"/>
+    <source address="{{ (incus_app_sources[rule.app] if rule.app is defined else rule.source) | e }}"/>
     <destination address="{{ rule.destination | e }}"/>
     <port port="{{ rule.port | int }}" protocol="tcp"/>
     <accept/>

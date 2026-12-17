@@ -10,6 +10,7 @@ incus_firewalld_zone: trusted
 # Optional destination zone for IPv4 forwarding from incus-bridge.
 incus_firewalld_ipv4_egress_zone: null
 # Explicit TCP exceptions from Incus subnets to individual Tailscale peers.
+# Each rule takes app (Compose default bridge) or source (CIDR), destination and port.
 incus_firewalld_tailnet_rules: []
 # firewalld uses a trailing + to match dynamically named Compose bridges.
 incus_compose_firewalld_interfaces:

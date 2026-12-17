@@ -5,6 +5,29 @@
   changed_when: false
   check_mode: false
 
+- name: Discover current Compose subnets for Tailscale exceptions
+  ansible.builtin.set_fact:
+    incus_app_sources: "{{ incus_networks.stdout | from_json | incus_tailnet_sources(incus_firewalld_tailnet_rules) }}"
+
+- name: Report exceptions withheld until Compose creates the bridge
+  ansible.builtin.debug:
+    msg: "No default bridge for {{ item }}. Its Tailscale exceptions are omitted."
+  loop: "{{ incus_firewalld_tailnet_rules | selectattr('app', 'defined') | map(attribute='app') | unique | difference(incus_app_sources.keys() | list) }}"
+
+- name: Read previous trusted bridge assignments
+  become: true
+  ansible.builtin.command: firewall-cmd --permanent --zone=trusted --list-interfaces
+  register: incus_trusted_interfaces
+  changed_when: false
+  check_mode: false
+
+- name: Remove previous trusted assignments before loading the dedicated zone
+  become: true
+  ansible.builtin.command: "firewall-cmd --permanent --zone=trusted --remove-interface={{ item }}"
+  loop: "{{ incus_trusted_interfaces.stdout.split() | intersect([incus_bridge_name] + (incus_compose_firewalld_interfaces if incus_compose_install | bool else [])) }}"
+  register: incus_trusted_removed
+  changed_when: true
+
 - name: Configure DNS and DHCP on managed Incus bridges
   become: true
   ansible.builtin.template:
@@ -54,7 +77,7 @@
 - name: Validate and load Incus firewall changes
   become: true
   when: >-
-    incus_bridge_zone.changed or incus_egress_policy.changed or incus_egress_removed.changed
+    incus_trusted_removed.changed or incus_bridge_zone.changed or incus_egress_policy.changed or incus_egress_removed.changed
     or incus_tailnet_policy.changed or incus_tailnet_removed.changed
   block:
     - name: Validate permanent firewall configuration

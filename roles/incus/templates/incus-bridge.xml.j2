@@ -10,6 +10,17 @@
   <service name="dns"/>
   <service name="dhcp"/>
   <service name="dhcpv6"/>
+{% if incus_compose_install | bool and incus_https_address is match('^[0-9.]+:[0-9]+$') %}
+{% for bridge in incus_networks.stdout | from_json if bridge.managed and bridge.type == 'bridge' and bridge.name == 'icompose0' %}
+  <!-- The Compose health monitor connects to the host Incus API. -->
+  <rule family="ipv4">
+    <source address="{{ bridge | incus_bridge_subnet }}"/>
+    <destination address="{{ incus_https_address.split(':')[0] | e }}"/>
+    <port port="{{ incus_https_address.split(':')[1] | int }}" protocol="tcp"/>
+    <accept/>
+  </rule>
+{% endfor %}
+{% endif %}
   <rule family="ipv6" priority="100">
     <source address="::/0"/>
     <drop/>
