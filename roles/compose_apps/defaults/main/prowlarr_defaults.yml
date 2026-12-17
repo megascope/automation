@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=lscr.io/linuxserver/prowlarr
-compose_prowlarr_version: "3.1.0.5799-ls172@sha256:425932f2e287921add8ce5378730de5120e4375f697006d948f1cd6abc209f67"
+compose_prowlarr_version: "3.1.0.5799-ls173@sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0"
 
 # renovate: datasource=docker depName=flaresolverr/flaresolverr
 compose_flaresolverr_version: "v3.5.2@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767"
