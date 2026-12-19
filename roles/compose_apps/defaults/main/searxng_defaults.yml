@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=searxng/searxng
-compose_searxng_version: "2026.10.30-ffa88e3ba@sha256:f4aa660c54d062dedb268be84e821ea24e39f48c7a496af8dd02cc9eedb93847"
+compose_searxng_version: "2026.12.16-8394d4f5b@sha256:dd79ab04f65f3a68b5fcf5530b6fb51958b2e1e965c9e771318571e600fcd5f2"
 
 compose_searxng_tasks: false
 compose_searxng_image: "searxng/searxng:{{ compose_searxng_version }}"
