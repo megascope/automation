@@ -3,5 +3,11 @@
 {% if not compose_merge_apps %}
 echo "No containers defined, nothing to do"
 {% else %}
+{% if compose_runtime == 'incus' and compose_incus_bypass_cache_1_4_2 | default(false) %}
+# 1.4.2 omits the local server certificate when copying from the shared cache.
+if [[ "$({{ compose_commands.incus }} version)" == "incus-compose version v1.4.2" ]]; then
+    set -- --image-cache= "$@"
+fi
+{% endif %}
 {{ compose_commands[compose_runtime] }}{% if compose_runtime == 'incus' and compose_incus_storage_pool | default('detect') != 'detect' %} --storage-pool {{ compose_incus_storage_pool }}{% endif %} {% for item in compose_merge_apps %} -f {{ compose_project_root }}/{{ item }}/compose.yaml {% endfor %} "$@"
 {% endif %}
