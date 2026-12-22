@@ -1,0 +1,127 @@
+- name: Ensure signing and APT tools are available
+  ansible.builtin.apt:
+    name: [ca-certificates, gpg, python3-apt]
+    state: present
+    fail_on_autoremove: true
+    cache_valid_time: 3600
+
+- name: Check whether GnuPG is available for verification
+  ansible.builtin.stat:
+    path: /usr/bin/gpg
+  register: incus_gpg
+
+- name: Ensure the dedicated keyring directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+
+- name: Require GnuPG before changing repository trust
+  ansible.builtin.assert:
+    that: ansible_check_mode or incus_gpg.stat.exists
+
+- name: Fetch the public key without installing it
+  ansible.builtin.uri:
+    url: https://pkgs.zabbly.com/key.asc
+    return_content: true
+  register: incus_key
+  check_mode: false
+
+- name: Inspect the primary signing key
+  ansible.builtin.command:
+    cmd: gpg --batch --no-options --homedir /root --no-keyring --trust-model always --with-colons --show-keys
+    stdin: "{{ incus_key.content }}"
+  when: incus_gpg.stat.exists
+  register: incus_key_info
+  changed_when: false
+  check_mode: false
+
+- name: Require exactly the primary fingerprint published by Zabbly
+  when: incus_gpg.stat.exists
+  ansible.builtin.assert:
+    that:
+      - incus_key_info.stdout_lines | select('match', '^pub:') | length == 1
+      - (incus_key_info.stdout_lines | select('match', '^fpr:') | first).split(':')[9] == '4EFC590696CB15B87C73A3AD82CC8797C838DCFD'
+
+- name: Install the verified Incus keyring
+  ansible.builtin.copy:
+    content: "{{ incus_key.content }}"
+    dest: /etc/apt/keyrings/zabbly-incus.asc
+    mode: '0644'
+  when: incus_gpg.stat.exists
+  register: incus_keyring
+
+- name: Identify the installed server before publishing the source
+  ansible.builtin.command:
+    cmd: dpkg-query -W -f=${db:Status-Status}=${Version} incus-base
+    expand_argument_vars: false
+  register: incus_previous
+  changed_when: false
+  failed_when: incus_previous.rc not in [0, 1]
+  check_mode: false
+
+# Keep ordinary APT upgrades from bypassing the backup if preflight fails.
+- name: Keep Debian Incus selected until migration succeeds
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/00-incus-migration
+    mode: '0644'
+    content: |
+      Package: incus incus-*
+      Pin: version {{ incus_previous.stdout.split('=')[1] }}
+      Pin-Priority: 999
+  when:
+    - incus_previous.stdout.startswith('installed=')
+    - "'-debian13-' not in incus_previous.stdout"
+
+- name: Limit Incus packages to the selected LTS repository
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/zabbly-incus
+    mode: '0644'
+    content: |
+      Package: incus incus-*
+      Pin: release o=pkgs.zabbly.com,l=incus-{{ incus_apt_channel }}
+      Pin-Priority: 990
+
+      Package: incus incus-*
+      Pin: version *
+      Pin-Priority: -1
+  register: incus_preferences
+
+- name: Configure the Zabbly deb822 source
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/zabbly-incus.sources
+    mode: '0644'
+    content: |
+      Types: deb
+      URIs: https://pkgs.zabbly.com/incus/{{ incus_apt_channel }}
+      Suites: trixie
+      Components: main
+      Architectures: {{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}
+      Signed-By: /etc/apt/keyrings/zabbly-incus.asc 4EFC590696CB15B87C73A3AD82CC8797C838DCFD
+  register: incus_source
+
+- name: Refresh signed repository metadata
+  ansible.builtin.command: apt-get --error-on=any update  # noqa: command-instead-of-module
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Preflight, install and verify the Incus package set
+  ansible.builtin.script:
+    cmd: >-
+      incus_packages.py {{ incus_apt_channel }}
+      {{ '--pending' if ansible_check_mode and (not incus_gpg.stat.exists or incus_source.changed or incus_keyring.changed or incus_preferences.changed)
+         else '--check' if ansible_check_mode else '--apply' }}
+    executable: /usr/bin/python3
+  check_mode: false
+  register: incus_transaction
+  changed_when: "'unchanged' not in incus_transaction.stdout_lines"
+
+- name: Release the temporary migration pin after successful verification
+  ansible.builtin.file:
+    path: /etc/apt/preferences.d/00-incus-migration
+    state: absent
+  when: not ansible_check_mode
+
+- name: Report Incus package plan and backup location
+  ansible.builtin.debug:
+    var: incus_transaction.stdout_lines

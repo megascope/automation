@@ -19,3 +19,10 @@ services:
 {% endfor %}
 {% endif %}
     restart: unless-stopped
+{% if compose_runtime == 'incus' and 'radarr' in (incus_compose_app_ipv4_addresses | default({})) %}
+networks:
+  default:
+    x-incus:
+      ipv4.address: "{{ incus_compose_app_ipv4_addresses.radarr }}"
+      ipv4.nat: "true"
+{% endif %}

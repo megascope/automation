@@ -19,32 +19,46 @@
       incus_spice_html5_port must be a TCP port between 1 and 65535;
       found {{ incus_spice_html5_port }}.
 
-- name: Configure Debian backports
+- name: Require the supported Incus LTS channel and platform
+  ansible.builtin.assert:
+    that:
+      - incus_apt_channel == 'lts-7.0'
+      - ansible_facts['service_mgr'] == 'systemd'
+      - ansible_facts['architecture'] in ['x86_64', 'aarch64']
+
+- name: Check for existing Incus networks before package migration
+  when: incus_compose_ipv4_address is not none or incus_compose_app_ipv4_addresses | length > 0
+  block:
+    - name: Check for an installed Incus client
+      ansible.builtin.stat:
+        path: /usr/bin/incus
+      register: incus_client
+
+    - name: Reject conflicting existing bridge addresses before downtime
+      ansible.builtin.import_tasks: read_networks.yml
+      when: incus_client.stat.exists
+
+# The package transaction can start existing VMs before configure.yml runs.
+- name: Preserve Debian firmware access for selected VMs
+  ansible.builtin.import_tasks: legacy_ovmf.yml
   become: true
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/debian-backports.sources
-    owner: root
-    group: root
-    mode: '0644'
-    content: |
-      Types: deb
-      URIs: https://deb.debian.org/debian
-      Suites: {{ incus_apt_suite }}
-      Components: main
-      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-  register: incus_backports_source
+  when: incus_legacy_ovmf_instances | length > 0
+  tags: [incus_ovmf]
+
+- name: Manage Zabbly Incus
+  ansible.builtin.import_tasks: packages.yml
+  become: true
 
 - name: Install Incus host packages
   become: true
   ansible.builtin.apt:
     name:
-      - ca-certificates
       - curl
       - spice-html5
       - tar
       - websockify
     state: present
-    update_cache: true
+    fail_on_autoremove: true
 
 - name: Install the Incus SPICE HTML5 console helper
   become: true
@@ -55,53 +69,14 @@
     group: root
     mode: '0755'
 
-- name: Install Incus from Debian backports
-  become: true
-  ansible.builtin.apt:
-    name: "incus={{ incus_package_version }}"
-    state: latest
-    default_release: "{{ incus_apt_suite }}"
-    update_cache: true
-    allow_downgrade: true
-  when: not (ansible_check_mode and incus_backports_source.changed)
-
-- name: Gather installed package versions
-  ansible.builtin.package_facts:
-    manager: auto
-
-- name: Record the installed Incus version
-  ansible.builtin.set_fact:
-    incus_installed_version: >-
-      {{ ansible_facts.packages.get('incus', [{}])[0].get('version', '') }}
-
-- name: Determine whether Incus can be configured
-  ansible.builtin.set_fact:
-    incus_runtime_ready: >-
-      {{
-        incus_installed_version | length > 0
-        and incus_installed_version is version(incus_version_minimum, '>=')
-        and incus_installed_version is version(incus_version_maximum, '<')
-      }}
-
-- name: Require the Incus 7 series
-  ansible.builtin.assert:
-    that:
-      - incus_runtime_ready
-    fail_msg: >-
-      Expected Incus >= {{ incus_version_minimum }} and < {{ incus_version_maximum }},
-      found {{ incus_installed_version | default('not installed', true) }}.
-  when: not ansible_check_mode
-
 - name: Configure the installed Incus runtime
   ansible.builtin.include_tasks: configure.yml
-  when: incus_runtime_ready
+  when: not ansible_check_mode or 'unchanged' in incus_transaction.stdout_lines
 
-- name: Explain deferred Incus configuration in check mode
-  ansible.builtin.debug:
-    msg: >-
-      Incus package installation or upgrade is pending. Runtime initialization,
-      firewall configuration, and incus-compose checks will run after Incus 7
-      is actually installed.
+# The tagged Compose path skips package management and configure.yml.
+- name: Prepare Incus networks for Compose-only runs
+  ansible.builtin.import_tasks: compose_networks.yml
   when:
-    - ansible_check_mode
-    - not incus_runtime_ready
+    - incus_transaction is not defined
+    - incus_compose_ipv4_address is not none or incus_compose_app_ipv4_addresses | length > 0
+  tags: [compose_apps, composeupdate]

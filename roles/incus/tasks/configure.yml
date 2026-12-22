@@ -23,6 +23,7 @@
     loop_var: incus_admin_user
 
 - name: Configure administrators' SPICE HTML5 console helper
+  changed_when: true
   become: true
   become_user: "{{ incus_admin_default.incus_admin_user }}"
   become_flags: -H
@@ -50,14 +51,6 @@
   delay: 2
   until: incus_daemon_ready.rc == 0
 
-- name: Check for the default Incus storage pool
-  become: true
-  ansible.builtin.command: incus storage show default
-  register: incus_default_storage
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
 - name: Initialize Incus
   become: true
   ansible.builtin.command:
@@ -67,7 +60,17 @@
       - init
       - --auto
       - "--storage-backend={{ incus_storage_backend }}"
-  when: incus_default_storage.rc != 0
+  changed_when: true
+  when: "'fresh' in incus_transaction.stdout_lines"
+
+- name: Gather new bridge addresses for inventory API bindings
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', network]
+  when: "'fresh' in incus_transaction.stdout_lines"
+
+- name: Prepare Incus networks before configuring firewalld
+  ansible.builtin.import_tasks: compose_networks.yml
+  when: incus_compose_ipv4_address is not none or incus_compose_app_ipv4_addresses | length > 0
 
 - name: Create directory-backed Incus storage pool sources
   become: true
@@ -86,33 +89,25 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Read configured Incus storage pools
+- name: List existing pools before creating any missing configured pools
   become: true
-  ansible.builtin.command:
-    argv:
-      - incus
-      - storage
-      - show
-      - "{{ item.name }}"
+  ansible.builtin.command: incus storage list --format=json
   register: incus_configured_storage_pools
   changed_when: false
-  failed_when: false
   check_mode: false
-  loop: "{{ incus_storage_pools }}"
-  loop_control:
-    label: "{{ item.name }}"
 
 - name: Create configured Incus storage pools
   become: true
   ansible.builtin.command: >-
-    incus storage create {{ item.item.name }} {{ item.item.driver | default('dir') }}
-    {% for option in item.item.config | default({}) | dict2items %}
+    incus storage create {{ item.name }} {{ item.driver | default('dir') }}
+    {% for option in item.config | default({}) | dict2items %}
     {{ option.key }}={{ option.value }}
     {% endfor %}
-  when: item.rc != 0
-  loop: "{{ incus_configured_storage_pools.results | default([]) }}"
+  changed_when: true
+  when: item.name not in (incus_configured_storage_pools.stdout | from_json | map(attribute='name') | list)
+  loop: "{{ incus_storage_pools }}"
   loop_control:
-    label: "{{ item.item.name }}"
+    label: "{{ item.name }}"
 
 - name: Read the default Incus profile
   become: true
@@ -139,6 +134,7 @@
       }}
 
 - name: Remove the default profile root disk when it differs
+  changed_when: true
   become: true
   ansible.builtin.command:
     argv:
@@ -153,6 +149,7 @@
     - incus_default_profile_root_current != incus_default_profile_root
 
 - name: Add the default profile root disk when it differs
+  changed_when: true
   become: true
   ansible.builtin.command: >-
     incus profile device add default {{ incus_default_profile_root_name }}
@@ -176,6 +173,7 @@
       }}
 
 - name: Remove the default profile NIC when it differs
+  changed_when: true
   become: true
   ansible.builtin.command:
     argv:
@@ -190,6 +188,7 @@
     - incus_default_profile_nic_current != incus_default_profile_nic
 
 - name: Add the default profile NIC when it differs
+  changed_when: true
   become: true
   ansible.builtin.command: >-
     incus profile device add default {{ incus_default_profile_nic_name }}
@@ -213,7 +212,7 @@
     state: enabled
     permanent: true
     immediate: true
-  loop: "{{ ([incus_bridge_name] + (incus_compose_firewalld_interfaces if incus_compose_install | bool else [])) | unique }}"
+  loop: "{{ ([incus_bridge_name] + incus_compose_firewalld_interfaces) | unique }}"
   when:
     - firewall_enable | default(false) | bool
     - incus_firewalld_zone is not none
@@ -225,9 +224,9 @@
   register: incus_current_https_address
   changed_when: false
   check_mode: false
-  when: incus_compose_install | bool
 
 - name: Bind the Incus API for incus-compose
+  changed_when: true
   become: true
   ansible.builtin.command:
     argv:
@@ -237,7 +236,6 @@
       - core.https_address
       - "{{ incus_https_address }}"
   when:
-    - incus_compose_install | bool
     - incus_https_address | trim | length > 0
     - incus_current_https_address.stdout | trim != incus_https_address
 
@@ -258,7 +256,6 @@
   loop: "{{ (['root'] + incus_admin_users) | unique }}"
   loop_control:
     loop_var: incus_compose_remote_user
-  when: incus_compose_install | bool
 
 - name: Add missing Incus Compose OCI image remotes
   become: true
@@ -277,85 +274,40 @@
   loop_control:
     label: "{{ item.0.incus_compose_remote_user }}: {{ item.1.key }}"
   when:
-    - incus_compose_install | bool
     - item.1.key not in (item.0.stdout | from_json)
 
-- name: Check the installed incus-compose version
-  ansible.builtin.command: /usr/local/bin/incus-compose version
-  register: incus_compose_installed_version
+- name: Verify the Compose binary supplied by incus-extra
+  ansible.builtin.command: /usr/bin/incus-compose version
+  register: incus_compose_check
   changed_when: false
-  failed_when: false
   check_mode: false
-  when: incus_compose_install | bool
 
-- name: Record the installed incus-compose release
-  ansible.builtin.set_fact:
-    incus_compose_installed_release: >-
-      {{
-        incus_compose_installed_version.stdout
-        | default('')
-        | regex_search('[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?')
-        | default('', true)
-      }}
-  when: incus_compose_install | bool
+- name: Check which Compose binary the deployment user resolves
+  ansible.builtin.command: which incus-compose
+  register: incus_compose_path
+  changed_when: false
+  check_mode: false
 
-- name: Validate the incus-compose release architecture
-  ansible.builtin.assert:
-    that:
-      - incus_compose_release_architecture | length > 0
-      - incus_compose_release_architecture in incus_compose_checksums
-    fail_msg: >-
-      incus-compose {{ incus_compose_version }} is not configured for
-      {{ ansible_facts['architecture'] }}.
-  when: incus_compose_install | bool
+- name: Report a manual Compose cleanup requirement
+  ansible.builtin.debug:
+    msg: >-
+      {{ incus_compose_path.stdout }} shadows /usr/bin/incus-compose
+      ({{ incus_compose_check.stdout }}). Archive the old binary manually after
+      verifying the packaged version.
+  when: incus_compose_path.stdout != '/usr/bin/incus-compose'
 
-- name: Download and verify the pinned incus-compose release
-  block:
-    - name: Download the pinned incus-compose release
-      become: true
-      ansible.builtin.get_url:
-        url: >-
-          https://github.com/lxc/incus-compose/releases/download/v{{ incus_compose_version }}/incus-compose_{{ incus_compose_version }}_linux_{{ incus_compose_release_architecture }}.tar.gz
-        dest: "{{ incus_compose_archive }}"
-        checksum: "sha256:{{ incus_compose_checksums[incus_compose_release_architecture] }}"
-        owner: root
-        group: root
-        mode: '0644'
-  rescue:
-    - name: Explain how to fix incus-compose release checksum failures
-      ansible.builtin.fail:
-        msg: >-
-          Failed to download or verify incus-compose {{ incus_compose_version }}
-          for linux/{{ incus_compose_release_architecture }}.
-          {{ ansible_failed_result.msg | default('Original download error was not provided.') }}
-          If this is a checksum mismatch, check the digest for
-          incus-compose_{{ incus_compose_version }}_linux_{{ incus_compose_release_architecture }}.tar.gz
-          on https://github.com/lxc/incus-compose/releases/tag/v{{ incus_compose_version }}
-          or with `gh release view v{{ incus_compose_version }} --repo lxc/incus-compose --json assets`,
-          then update incus_compose_checksums in automation/roles/incus/defaults/main.yml.
-  when:
-    - incus_compose_install | bool
-    - incus_compose_installed_release | default('') != incus_compose_version
-
-- name: Install the pinned incus-compose release
+- name: Query the local server through a minimal Compose project
   become: true
-  ansible.builtin.unarchive:
-    src: "{{ incus_compose_archive }}"
-    dest: /usr/local/bin
-    include:
-      - incus-compose
-    owner: root
-    group: root
-    mode: '0755'
-    remote_src: true
-  when:
-    - incus_compose_install | bool
-    - incus_compose_installed_release | default('') != incus_compose_version
-    - not ansible_check_mode
-
-- name: Remove the incus-compose archive
-  become: true
-  ansible.builtin.file:
-    path: "{{ incus_compose_archive }}"
-    state: absent
-  when: not ansible_check_mode
+  ansible.builtin.command:
+    cmd: /usr/bin/incus-compose --remote local -f /dev/stdin incus info
+    stdin: |
+      name: default
+      services:
+        probe:
+          image: docker.io/library/alpine:latest
+  changed_when: false
+  check_mode: false
+  register: incus_compose_probe
+  failed_when: >-
+    incus_compose_probe.rc != 0 or
+    'server_version: 7.0.' not in incus_compose_probe.stdout

@@ -1,0 +1,58 @@
+# Explicitly requesting the package also marks it manual for APT autoremove.
+- name: Retain Debian OVMF for existing VMs
+  ansible.builtin.apt:
+    name: ovmf
+    state: present
+    fail_on_autoremove: true
+
+- name: Check for an existing Incus installation
+  ansible.builtin.stat:
+    path: /usr/bin/incus
+  register: incus_ovmf_client
+
+- name: Read default project instances and their effective configuration
+  ansible.builtin.command: incus query local:/1.0/instances?recursion=1&project=default
+  register: incus_ovmf_inventory
+  changed_when: false
+  check_mode: false
+  no_log: true
+  when: incus_ovmf_client.stat.exists
+
+# OVMF_CODE_4M.ms.fd resolves to the same file. AppArmor checks the real path.
+- name: Identify missing firmware permissions without replacing existing rules
+  vars:
+    incus_ovmf_rule: /usr/share/OVMF/OVMF_CODE_4M.secboot.fd kr,
+    incus_ovmf_vm: >-
+      {{ incus_ovmf_inventory.stdout | from_json
+         | selectattr('type', 'equalto', 'virtual-machine')
+         | selectattr('name', 'equalto', item) | first | default({}) }}
+    incus_ovmf_rules: "{{ incus_ovmf_vm.expanded_config['raw.apparmor'] | default('') }}"
+    incus_ovmf_updated_rules: |-
+      {% if incus_ovmf_rules %}
+      {{ incus_ovmf_rules }}
+      {% endif %}
+      {{ incus_ovmf_rule }}
+  ansible.builtin.set_fact:
+    incus_ovmf_updates: >-
+      {{ incus_ovmf_updates | default({}) | combine({item: incus_ovmf_updated_rules}) }}
+  loop: "{{ incus_legacy_ovmf_instances }}"
+  when:
+    - incus_ovmf_client.stat.exists
+    - incus_ovmf_vm | length > 0
+    - incus_ovmf_rule not in (incus_ovmf_rules.splitlines() | map('trim') | list)
+  changed_when: ansible_check_mode
+
+- name: Allow selected VMs to read and lock their Debian firmware
+  ansible.builtin.command:
+    argv:
+      - incus
+      - config
+      - set
+      - "local:{{ item }}"
+      - --project
+      - default
+      - "raw.apparmor={{ incus_ovmf_updates[item] }}"
+    expand_argument_vars: false
+  loop: "{{ incus_ovmf_updates | default({}) | list }}"
+  when: not ansible_check_mode
+  changed_when: true

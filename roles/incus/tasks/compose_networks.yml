@@ -1,0 +1,57 @@
+- name: Inspect the shared bridge and application networks
+  ansible.builtin.import_tasks: read_networks.yml
+
+- name: Manage the shared Incus Compose bridge
+  become: true
+  when: incus_compose_ipv4_address is not none
+  block:
+    - name: Read profiles that can protect the shared bridge
+      ansible.builtin.command: "incus profile list local: --project default --format json"
+      register: incus_profiles
+      changed_when: false
+      check_mode: false
+
+    - name: Locate the reserved Compose bridge profile
+      ansible.builtin.set_fact:
+        incus_bridge_profiles: >-
+          {{ incus_profiles.stdout | from_json | selectattr('name', 'equalto', 'ansible-icompose0') | list }}
+
+    - name: Refuse to repurpose a conflicting profile
+      ansible.builtin.assert:
+        that:
+          - >-
+            not incus_bridge_profiles or
+            incus_bridge_profiles[0].devices == {'eth0': {'type': 'nic', 'network': 'icompose0', 'name': 'eth0'}}
+        fail_msg: Review the existing ansible-icompose0 profile before continuing.
+
+    - name: Create the shared bridge only when absent
+      ansible.builtin.command:
+        argv:
+          - incus
+          - network
+          - create
+          - local:icompose0
+          - --project
+          - default
+          - --type
+          - bridge
+          - --description
+          - 'incus-compose: incus-compose:icompose0'
+          - "ipv4.address={{ incus_compose_ipv4_address }}"
+          - ipv4.nat=true
+      when: "'icompose0' not in (incus_networks.stdout | from_json | map(attribute='name') | list)"
+      changed_when: true
+
+    # Incus refuses deletion of a referenced network, even with all sidecars down.
+    - name: Reserve icompose0 without attaching the profile to any guest
+      ansible.builtin.command:
+        cmd: incus profile create local:ansible-icompose0 --project default
+        stdin: |
+          description: Protect the shared Compose bridge against deletion. Do not attach to guests.
+          devices:
+            eth0:
+              type: nic
+              network: icompose0
+              name: eth0
+      when: not incus_bridge_profiles
+      changed_when: true

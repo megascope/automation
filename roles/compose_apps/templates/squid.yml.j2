@@ -41,4 +41,10 @@ networks:
   shared_network:
     name: {{compose_squid_shared_network}}
     external: true
+{% elif compose_runtime == 'incus' and 'squid' in (incus_compose_app_ipv4_addresses | default({})) and not compose_squid_upstream_container %}
+networks:
+  default:
+    x-incus:
+      ipv4.address: "{{ incus_compose_app_ipv4_addresses.squid }}"
+      ipv4.nat: "true"
 {% endif %}

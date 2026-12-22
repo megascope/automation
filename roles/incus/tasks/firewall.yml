@@ -1,9 +1,5 @@
-- name: Read Incus networks
-  become: true
-  ansible.builtin.command: incus network list --format json
-  register: incus_networks
-  changed_when: false
-  check_mode: false
+- name: Read and validate networks before firewall reconciliation
+  ansible.builtin.import_tasks: read_networks.yml
 
 - name: Discover current Compose subnets for Tailscale exceptions
   ansible.builtin.set_fact:
@@ -24,7 +20,9 @@
 - name: Remove previous trusted assignments before loading the dedicated zone
   become: true
   ansible.builtin.command: "firewall-cmd --permanent --zone=trusted --remove-interface={{ item }}"
-  loop: "{{ incus_trusted_interfaces.stdout.split() | intersect([incus_bridge_name] + (incus_compose_firewalld_interfaces if incus_compose_install | bool else [])) }}"
+  loop: >-
+    {{ incus_trusted_interfaces.stdout.split()
+       | intersect([incus_bridge_name] + incus_compose_firewalld_interfaces) }}
   register: incus_trusted_removed
   changed_when: true
 

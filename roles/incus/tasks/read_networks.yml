@@ -1,0 +1,14 @@
+- name: Read Incus networks
+  become: true
+  ansible.builtin.command: "incus network list local: --project default --format json"
+  register: incus_networks
+  changed_when: false
+  check_mode: false
+
+- name: Validate pinned addresses before trusting discovered firewall sources
+  ansible.builtin.assert:
+    that:
+      - >-
+        incus_networks.stdout | from_json
+        | incus_check_networks(incus_compose_ipv4_address, incus_compose_app_ipv4_addresses)
+  when: incus_compose_ipv4_address is not none or incus_compose_app_ipv4_addresses | length > 0

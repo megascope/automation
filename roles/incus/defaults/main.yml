@@ -28,23 +28,16 @@ incus_default_profile_nic:
   network: "{{ incus_bridge_name }}"
   type: nic
 
-# Keep the host on the Incus 7.0 LTS series supplied by Debian backports.
-incus_apt_suite: trixie-backports
-incus_package_version: "7.*"
-incus_version_minimum: "7.0"
-incus_version_maximum: "8.0"
+# Only reviewed LTS channels are accepted by the role.
+incus_apt_channel: lts-7.0
 
-incus_compose_install: true
+# Existing default-project VMs that still boot with Debian's 4 MiB OVMF.
+incus_legacy_ovmf_instances: []
+
+# Optional gateway/CIDRs for the shared bridge and selected Compose defaults.
+incus_compose_ipv4_address: null
+incus_compose_app_ipv4_addresses: {}
 incus_compose_oci_remotes:
   lscr.io: https://lscr.io # linuxserver.io images
-incus_compose_version: "1.4.2"
-incus_compose_architectures:
-  x86_64: amd64
-  aarch64: arm64
-incus_compose_checksums:
-  amd64: 9b0cd9bc0291f3f87853e13ed417222eb69268b712fe5c8af4360e31896b524f
-  arm64: 6451a0daa4a4cc5e987b93f40a2bdc1569d2fbadca76ebdb5bcf2d8fe2bc78bf
-incus_compose_release_architecture: "{{ incus_compose_architectures.get(ansible_facts['architecture'], '') }}"
-incus_compose_archive: "/var/tmp/incus-compose_{{ incus_compose_version }}_linux_{{ incus_compose_release_architecture }}.tar.gz"
 incus_compose_api_port: 8443
 incus_https_address: "127.0.0.1:{{ incus_compose_api_port }}"
