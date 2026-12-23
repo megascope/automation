@@ -4,7 +4,11 @@ compose_immich_server_version: "v4.0.1@sha256:f77527b0defb6cb2a031913d6546640962
 # renovate: datasource=docker depName=ghcr.io/immich-app/immich-machine-learning
 compose_immich_ml_version: "v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5"
 
-compose_immich_tasks: false
+# Optional persistent host directory for OverlayFS upper/ and work/. The
+# /media/camera entry in additional_folders becomes the read-only lower layer.
+# Stop the container before changing originals. Deletions persist as whiteouts.
+compose_immich_camera_overlay: null
+compose_immich_tasks: "{{ (compose_immich_camera_overlay | default('', true) | length) > 0 }}"
 
 compose_immich_ports:
   - "127.0.0.1:2283:2283"

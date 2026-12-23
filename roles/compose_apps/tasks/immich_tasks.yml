@@ -1,0 +1,17 @@
+- name: Create persistent Immich camera overlay directory
+  become: true
+  ansible.builtin.file:
+    path: "{{ compose_immich_camera_overlay }}"
+    state: directory
+    mode: '0700'
+    owner: root
+    group: root
+
+- name: Install Immich camera mount wrapper
+  become: true
+  ansible.builtin.copy:
+    src: immich-camera.sh
+    dest: "{{ compose_project_root }}/immich/immich-camera.sh"
+    owner: root
+    group: root
+    mode: '0644'

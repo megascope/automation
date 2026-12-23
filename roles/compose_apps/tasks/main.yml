@@ -43,6 +43,29 @@
     group: "{{ compose_user }}"
     mode: '0700'
 
+- name: Validate Immich camera overlay paths
+  tags: [composeupdate, composesubtasks]
+  when: "'immich' in compose_apps and compose_immich_camera_overlay is truthy"
+  ansible.builtin.assert:
+    that:
+      - compose_immich_camera_overlay is string
+      - compose_immich_camera_overlay is match('^/[^/:][^:]*$')
+      - camera_mounts | length == 1
+      - camera_mounts[0] is match('^/[^:]+:/media/camera(:ro|:rw)?$')
+      - camera_source != '/'
+      - compose_immich_additional_folders | select('search', ':/mnt/(photos|overlay)(:|/|$)') | list | length == 0
+      - overlay_root != '/'
+      - not (overlay_root ~ '/').startswith(camera_source ~ '/')
+      - not (camera_source ~ '/').startswith(overlay_root ~ '/')
+    fail_msg: >-
+      Set compose_immich_camera_overlay to a dedicated absolute host directory
+      separate from the single /media/camera bind in compose_immich_additional_folders.
+      Leave /mnt/photos and /mnt/overlay free for the overlay.
+  vars:
+    camera_mounts: "{{ compose_immich_additional_folders | select('search', ':/media/camera/?(:|$)') | list }}"
+    overlay_root: "{{ compose_immich_camera_overlay | normpath }}"
+    camera_source: "{{ camera_mounts[0].split(':')[0] | normpath }}"
+
 - name: Validate Radarr config directory
   tags: composeupdate
   ansible.builtin.assert:

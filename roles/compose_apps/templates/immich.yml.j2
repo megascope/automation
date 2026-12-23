@@ -13,6 +13,15 @@ services:
   immich-server:
     container_name: immich_server
     image: ghcr.io/immich-app/immich-server:{{ compose_immich_server_version }}
+{% if compose_immich_camera_overlay %}
+    entrypoint: ["/bin/bash", "/immich-camera.sh"]
+{% if compose_runtime == 'incus' %}
+    x-incus:
+      linux.kernel_modules: overlay
+{% else %}
+    cap_add: [SYS_ADMIN]
+{% endif %}
+{% endif %}
     # extends:
     #   file: hwaccel.transcoding.yml
     #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
@@ -20,8 +29,16 @@ services:
       # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
       - {{compose_immich_upload_location}}:/data
       - /etc/localtime:/etc/localtime:ro
+{% if compose_immich_camera_overlay %}
+      - {{ (compose_project_root ~ '/immich/immich-camera.sh:/immich-camera.sh:ro') | to_json }}
+      - {{ (compose_immich_camera_overlay ~ ':/mnt/overlay:rw') | to_json }}
+{% endif %}
 {% for line in compose_immich_additional_folders %}
+{% if compose_immich_camera_overlay and line.split(':')[1] == '/media/camera' %}
+      - {{ (line.split(':')[0] ~ ':/mnt/photos:ro') | to_json }}
+{% else %}
       - "{{ line }}"
+{% endif %}
 {% endfor %}
 {% if compose_immich_ports %}
     ports:
