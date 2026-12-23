@@ -33,6 +33,14 @@ def bridge_subnet(network):
     return str(subnet)
 
 
+def compose_dns_address(address):
+    """Match Incus Compose's calcIPv4DNSAddress on the shared bridge."""
+    gateway = IPv4Interface(address)
+    if gateway.network.prefixlen > 26 or gateway.ip == gateway.network[53]:
+        raise AnsibleFilterError(f"Cannot reserve DNS host 53 on {address}")
+    return str(gateway.network[53])
+
+
 def incus_check_networks(networks, shared, applications):
     """Allow absent bridges, but never retarget an exception to a different subnet."""
     pins = {f"incus-compose: {app}:default": address for app, address in applications.items()}
@@ -84,5 +92,6 @@ class FilterModule:
         return {
             "incus_tailnet_sources": incus_tailnet_sources,
             "incus_bridge_subnet": bridge_subnet,
+            "incus_compose_dns_address": compose_dns_address,
             "incus_check_networks": incus_check_networks,
         }

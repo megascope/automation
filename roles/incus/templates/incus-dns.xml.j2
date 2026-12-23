@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policy target="CONTINUE">
+  <!-- ic-dns runs on icompose0, so application DNS crosses two bridges. -->
+  <ingress-zone name="incus-bridge"/>
+  <egress-zone name="incus-bridge"/>
+  <rule family="ipv4">
+    <destination address="{{ incus_compose_ipv4_address | incus_compose_dns_address }}"/>
+    <service name="dns"/>
+    <accept/>
+  </rule>
+</policy>

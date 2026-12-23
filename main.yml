@@ -47,13 +47,13 @@
         name: incus
         tasks_from: firewall
         apply:
-          tags: [compose_apps, composeupdate]
+          tags: [compose_apps, composeupdate, incus_firewall]
       when:
         - compose_runtime == 'incus'
         - firewall_enable | default(false) | bool
         - incus_firewalld_zone | default('') == 'incus-bridge'
-        - not ansible_check_mode
-      tags: [compose_apps, composeupdate]
+        - not ansible_check_mode or 'incus_firewall' in ansible_run_tags
+      tags: [compose_apps, composeupdate, incus_firewall]
 
 - hosts: lxc_hosts
   roles:

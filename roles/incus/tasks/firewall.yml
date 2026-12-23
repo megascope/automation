@@ -55,6 +55,23 @@
   when: incus_firewalld_ipv4_egress_zone is none
   register: incus_egress_removed
 
+- name: Allow Incus bridges to query the shared Compose resolver
+  become: true
+  ansible.builtin.template:
+    src: incus-dns.xml.j2
+    dest: /etc/firewalld/policies/incus-dns.xml
+    mode: '0644'
+  when: incus_compose_ipv4_address is not none
+  register: incus_dns_policy
+
+- name: Remove the Compose DNS policy when the shared subnet is unpinned
+  become: true
+  ansible.builtin.file:
+    path: /etc/firewalld/policies/incus-dns.xml
+    state: absent
+  when: incus_compose_ipv4_address is none
+  register: incus_dns_removed
+
 - name: Allow selected Incus connections to Tailscale peers
   become: true
   ansible.builtin.template:
@@ -76,6 +93,7 @@
   become: true
   when: >-
     incus_trusted_removed.changed or incus_bridge_zone.changed or incus_egress_policy.changed or incus_egress_removed.changed
+    or incus_dns_policy.changed or incus_dns_removed.changed
     or incus_tailnet_policy.changed or incus_tailnet_removed.changed
   block:
     - name: Validate permanent firewall configuration

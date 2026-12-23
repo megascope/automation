@@ -31,6 +31,23 @@ def bridge(name, address, app=None):
 
 
 class TestNetworks(unittest.TestCase):
+    def test_compose_dns_forwarding(self):
+        env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROLE / "templates"))
+        env.filters.update(FilterModule().filters())
+        template = env.get_template("incus-dns.xml.j2")
+        for gateway, resolver in [(SHARED, "10.31.0.53"), ("10.31.0.65/26", "10.31.0.117")]:
+            policy = ET.fromstring(template.render(incus_compose_ipv4_address=gateway))
+            self.assertEqual(policy.get("target"), "CONTINUE")
+            for direction in ("ingress", "egress"):
+                self.assertEqual(policy.find(direction + "-zone").get("name"), "incus-bridge")
+            rule, = policy.findall("rule")
+            self.assertEqual(rule.find("destination").get("address"), resolver)
+            self.assertEqual(rule.find("service").get("name"), "dns")
+            self.assertIsNotNone(rule.find("accept"))
+        for invalid in ("10.31.0.1/27", "10.31.0.53/24"):
+            with self.assertRaises(AnsibleFilterError):
+                template.render(incus_compose_ipv4_address=invalid)
+
     def test_absent_and_dynamic_networks(self):
         self.assertTrue(incus_check_networks([], SHARED, APPS))
         other = bridge("ic-other", "10.34.0.1/24", "other")
