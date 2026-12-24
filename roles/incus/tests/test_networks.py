@@ -98,19 +98,21 @@ class TestNetworks(unittest.TestCase):
 
     def test_only_pinned_incus_apps_get_network_settings(self):
         compose = ROLE.parent / "compose_apps"
-        for app in APPS:
+        app_pins = {**APPS, "immich": "10.34.0.1/24"}
+        for app in app_pins:
             defaults = yaml.safe_load((compose / f"defaults/main/{app}_defaults.yml").read_text())
             template = jinja2.Template((compose / f"templates/{app}.yml.j2").read_text(),
                                        trim_blocks=True, undefined=jinja2.StrictUndefined)
-            for runtime, pins in (("docker", APPS), ("incus", {}), ("incus", APPS)):
+            for runtime, pins in (("docker", app_pins), ("incus", {}), ("incus", app_pins)):
                 config = yaml.safe_load(template.render(defaults, compose_runtime=runtime, time_zone="Etc/UTC",
                                                         incus_compose_app_ipv4_addresses=pins))
                 if runtime == "incus" and pins:
                     self.assertEqual(config["networks"], {"default": {"x-incus": {
-                        "ipv4.address": APPS[app], "ipv4.nat": "true"}}})
+                        "ipv4.address": app_pins[app], "ipv4.nat": "true"}}})
                 else:
                     self.assertNotIn("networks", config)
-                self.assertNotIn("networks", config["services"][app])
+                for service in config["services"].values():
+                    self.assertNotIn("networks", service)
 
 
 if __name__ == "__main__":

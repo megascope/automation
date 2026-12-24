@@ -1,0 +1,15 @@
+# The official CUDA variant is amd64-only. Keep the release's ARM64 app,
+# entrypoint and health check, replacing only its CPU inference runtime.
+FROM ghcr.io/immich-app/immich-machine-learning:{{ compose_immich_ml_version }}
+
+ENV DEVICE=cuda MACHINE_LEARNING_MODEL_ARENA=false
+
+RUN set -eu; \
+    ort_version=$(python -c 'from importlib.metadata import version; print(version("onnxruntime"))'); \
+    pip --python "$VIRTUAL_ENV" uninstall -y onnxruntime; \
+    pip --python "$VIRTUAL_ENV" install --no-cache-dir --only-binary=:all: \
+        "onnxruntime-gpu[cuda,cudnn]==$ort_version"; \
+    find "$VIRTUAL_ENV" -path '*/nvidia/*' -name 'lib*.so*' -printf '%h\n' \
+        | sort -u > /etc/ld.so.conf.d/immich-cuda.conf; \
+    ldconfig; \
+    python -c 'import onnxruntime as ort; assert "CUDAExecutionProvider" in ort.get_available_providers()'

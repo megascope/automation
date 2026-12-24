@@ -1,0 +1,8 @@
+- name: Render Immich GPU inference Dockerfile
+  become: true
+  ansible.builtin.template:
+    src: immich_ml_Dockerfile.j2
+    dest: "{{ compose_project_root }}/immich-ml/Dockerfile"
+    owner: "{{ compose_user }}"
+    group: "{{ compose_user }}"
+    mode: '0600'

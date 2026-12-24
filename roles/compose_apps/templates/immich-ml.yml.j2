@@ -1,0 +1,14 @@
+services:
+  immich-machine-learning:
+    build: .
+    gpus: all
+    ports:
+{% for port in compose_immich_ml_ports %}
+      - "{{ port }}"
+{% endfor %}
+    volumes:
+      - model-cache:/cache
+    restart: unless-stopped
+
+volumes:
+  model-cache:

@@ -15,7 +15,9 @@
         tasks_from: cleanup_apt_sources
         apply:
           tags: docker
-      when: (compose_runtime | default('')) == 'docker'
+      when:
+        - (compose_runtime | default('')) == 'docker'
+        - docker_manage | default(true) | bool
       tags: docker
 
   roles:
@@ -32,7 +34,9 @@
   roles:
     - role: docker
       tags: docker
-      when: compose_runtime == "docker"
+      when:
+        - compose_runtime == "docker"
+        - docker_manage | default(true) | bool
 
     - role: incus
       tags: incus
