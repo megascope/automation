@@ -1,9 +1,0 @@
-- name: Render the Vane cleanup script for the read-only sidecar
-  become: true
-  ansible.builtin.template:
-    src: vane_cleanup.mjs.j2
-    dest: "{{ compose_project_root }}/vane/cleanup.mjs"
-    owner: "{{ compose_user }}"
-    group: "{{ compose_user }}"
-    # No credentials. The remapped node user needs read access to the mount.
-    mode: '0644'

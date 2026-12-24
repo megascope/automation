@@ -83,24 +83,8 @@
       - "'credential-proxy' in openwebui_merge_containers"
       - compose_inference_providers | length > 0
       - compose_inference_providers.keys() | reject('match', '^[a-z0-9-]+$') | list | length == 0
-      - compose_inference_ip is defined
       - compose_inference_subnet is defined
   when: "'credential-proxy' in compose_apps"
-
-- name: Validate Vane backends and chat retention
-  tags: composeupdate
-  ansible.builtin.assert:
-    that:
-      - "'credential-proxy' in compose_apps"
-      - "'vane' in openwebui_merge_containers"
-      - compose_vane_proxy_ip != compose_inference_ip
-      - compose_vane_searxng_url is match('^https?://.+')
-      - compose_vane_chat_models is not string
-      - compose_vane_chat_models | length > 0
-      - compose_vane_retention_minutes is integer
-      - compose_vane_retention_minutes >= 0
-    fail_msg: "Vane requires the credential proxy in the same stack, a SearXNG base URL, at least one chat model and nonnegative retention minutes."
-  when: "'vane' in compose_apps"
 
 - name: Validate Open Terminal stack configuration
   tags: composeupdate
@@ -112,28 +96,6 @@
     fail_msg: Open Terminal requires the Open WebUI stack and a configured API key.
   when: "'open-terminal' in compose_apps"
   no_log: true
-
-- name: Generate and retain a private Vane service key on the Docker host
-  tags: composeupdate
-  become: true
-  become_user: "{{ compose_user }}"
-  ansible.builtin.command:
-    argv:
-      - python3
-      - -c
-      - |
-        import os, pathlib, uuid
-        os.umask(0o077)
-        path = pathlib.Path("{{ compose_project_root }}/credential-proxy/vane.key")
-        if not path.exists():
-            with path.open("x") as f:
-                f.write("sk-" + uuid.uuid4().hex)
-            print("created", file=__import__("sys").stderr)
-        print(path.read_text().strip())
-  register: vane_key
-  changed_when: "'created' in vane_key.stderr"
-  no_log: true
-  when: "'vane' in compose_apps"
 
 - name: Validate routes using the pinned proxy image
   tags: composeupdate
@@ -164,8 +126,6 @@
     group: "{{ compose_user }}"
     mode: '0600'
   diff: false
-  vars:
-    compose_vane_webui_key: "{{ vane_key.stdout | default('check-mode-only') }}"
   loop: "{{ compose_apps }}"
 
 # Allows multiple application definitions to be operated as one stack when
@@ -208,11 +168,3 @@
   when: >-
     lookup('vars', 'compose_' + (item | replace('-', '_')) + '_tasks', default=false)
   loop: "{{ compose_apps }}"
-
-- name: Reconcile Vane inference access after deploying the controller
-  tags: composeupdate
-  ansible.builtin.include_tasks:
-    file: provision_vane.yml
-    apply:
-      tags: composeupdate
-  when: "'vane' in compose_apps and not ansible_check_mode"

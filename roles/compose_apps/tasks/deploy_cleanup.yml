@@ -1,9 +1,6 @@
 - name: Install Open WebUI cleanup
   ansible.builtin.import_tasks: openwebui_cleanup.yml
 
-- name: Install Vane cleanup
-  ansible.builtin.import_tasks: vane_tasks.yml
-
 - name: Render Open WebUI with the cleanup service
   ansible.builtin.template:
     src: openwebui.yml.j2
@@ -22,7 +19,7 @@
     msg: "{{ cleanup_preview.stdout_lines | last }}"
   when: not ansible_check_mode
 
-- name: Refresh only the cleanup services and their mounted scripts
+- name: Refresh only the cleanup service and its mounted script
   ansible.builtin.command:
-    argv: ["{{ compose_project_root }}/openwebui/stack", up, -d, --no-deps, --force-recreate, vane-cleanup, openwebui-cleanup]
+    argv: ["{{ compose_project_root }}/openwebui/stack", up, -d, --no-deps, --force-recreate, openwebui-cleanup]
   when: not (cleanup_preview_only | default(false) | bool)
