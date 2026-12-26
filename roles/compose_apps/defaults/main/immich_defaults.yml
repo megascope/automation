@@ -8,6 +8,8 @@ compose_immich_ml_version: "v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a2
 # /media/camera entry in additional_folders becomes the read-only lower layer.
 # Stop the container before changing originals. Deletions persist as whiteouts.
 compose_immich_camera_overlay: null
+# Optional host user with access to upper/ and inherited ACLs. Requires acl.
+compose_immich_camera_overlay_user: null
 compose_immich_tasks: "{{ (compose_immich_camera_overlay | default('', true) | length) > 0 }}"
 
 compose_immich_ml_tasks: true

@@ -1,11 +1,55 @@
+- name: Check for an existing Immich overlay before setting its initial mode
+  become: true
+  ansible.builtin.stat:
+    path: "{{ compose_immich_camera_overlay }}"
+  register: immich_overlay_dir
+  when: compose_immich_camera_overlay_user is truthy
+
 - name: Create persistent Immich camera overlay directory
   become: true
   ansible.builtin.file:
     path: "{{ compose_immich_camera_overlay }}"
     state: directory
-    mode: '0700'
+    # Resetting an existing ACL mask to 0700 would block traversal on every run.
+    mode: "{{ omit if compose_immich_camera_overlay_user and immich_overlay_dir.stat.exists else '0700' }}"
     owner: root
     group: root
+
+- name: Manage host access to Immich camera sidecars
+  become: true
+  when: compose_immich_camera_overlay_user is truthy
+  block:
+    - name: Ensure the upper directory exists before the first container start
+      ansible.builtin.file:
+        path: "{{ compose_immich_camera_overlay }}/upper"
+        state: directory
+      register: immich_overlay_upper
+
+    - name: Allow the host user to traverse the overlay parent
+      ansible.posix.acl:
+        path: "{{ compose_immich_camera_overlay }}"
+        etype: user
+        entity: "{{ compose_immich_camera_overlay_user }}"
+        permissions: '--x'
+        state: present
+      when: not ansible_check_mode or immich_overlay_dir.stat.exists
+
+    - name: Grant existing and inherited access only under the upper directory
+      ansible.posix.acl:
+        path: "{{ compose_immich_camera_overlay }}/upper"
+        etype: user
+        entity: "{{ compose_immich_camera_overlay_user }}"
+        permissions: "{{ acl_rule.permissions }}"
+        default: "{{ acl_rule.default }}"
+        recursive: true
+        follow: false
+        state: present
+      loop:
+        - { default: false, permissions: 'rwX' }
+        - { default: true, permissions: 'rwx' }
+      loop_control:
+        loop_var: acl_rule
+      when: not ansible_check_mode or not immich_overlay_upper.changed
 
 - name: Install Immich camera mount wrapper
   become: true
