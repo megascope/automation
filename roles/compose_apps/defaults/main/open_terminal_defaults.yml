@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=ghcr.io/open-webui/open-terminal
-compose_open_terminal_version: "0.19.1-agents@sha256:1beab0c2b072ca8e478d634e6b7d7d33d9375a4e9eaae6fd4f89c67fadb06f3b"
+compose_open_terminal_version: "0.19.4-agents@sha256:d64b8ad16d09e272d1d4b206eb7c82f6f2b028d3da10416fd542caa5a1ca9a25"
 compose_open_terminal_api_key: ""
 compose_open_terminal_persist_home: true
 compose_open_terminal_cpus: 2
