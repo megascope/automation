@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=lscr.io/linuxserver/radarr
-compose_radarr_version: "7.0.3.10918-ls331@sha256:36ca305c28b951d6bee129b2f1eb20ad63bc7c03bffa2fcb94413ffdfe0ed09b"
+compose_radarr_version: "7.1.2.11103-ls333@sha256:3b3f67be4ea9fb709e31e00994e793cf1ae920f4ff694c50e982375333783ce1"
 compose_radarr_uuid: 1000
 compose_radarr_guid: 1000
 compose_radarr_tasks: true
