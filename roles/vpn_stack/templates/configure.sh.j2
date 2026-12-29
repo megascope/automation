@@ -1,0 +1,59 @@
+set -euo pipefail
+changed=false
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+install_config() {
+    base64 -d >"$tmp"
+    if ! cmp -s "$tmp" "$1"; then
+        install -m 0644 "$tmp" "$1"
+        changed=true
+    fi
+}
+
+uid=$(stat -c %u /downloads)
+test "$uid" -ge 1000 && test "$uid" -lt 65534 || { echo 'Downloads require a mapped non-root owner'; exit 1; }
+if ! id qbittorrent >/dev/null 2>&1; then
+    useradd -u "$uid" -U -m -d /var/lib/qbittorrent -s /usr/sbin/nologin qbittorrent
+    changed=true
+fi
+test "$(id -u qbittorrent)" = "$uid"
+runuser -u qbittorrent -- test -w /downloads
+profile=/var/lib/qbittorrent/.config/qBittorrent
+# qBittorrent owns subsequent profile changes, including its Web UI password.
+if [ ! -f "$profile/qBittorrent.conf" ]; then
+    runuser -u qbittorrent -- mkdir -p "$profile"
+    echo '{{ lookup("file", "vpn-qbittorrent.conf") | b64encode }}' | base64 -d >"$tmp"
+    install -m 0600 -o qbittorrent -g qbittorrent "$tmp" "$profile/qBittorrent.conf"
+    changed=true
+fi
+
+{% for file in ['vpn-guard.nft', 'vpn-dns.conf', 'vpn-squid.conf', 'vpn-guard.service', 'vpn-upgrade.service'] %}
+install_config /etc/{{ 'systemd/system/' if file.endswith('.service') else '' }}{{ file }} <<'DATA'
+{{ (lookup('file', file) + '\n') | b64encode }}
+DATA
+{% endfor %}
+{% for app in ['squid','qbittorrent'] %}
+install_config /etc/systemd/system/vpn-{{ app }}.service <<'DATA'
+{{ lookup('template', 'app.service.j2', template_vars={'app': app}) | b64encode }}
+DATA
+{% endfor %}
+install_config /usr/local/sbin/vpn-upgrade <<'DATA'
+{{ (lookup('file','vpn-upgrade') + '\n') | b64encode }}
+DATA
+chmod 0755 /usr/local/sbin/vpn-upgrade
+install_config /etc/systemd/system/vpn-upgrade.timer <<'DATA'
+{{ lookup('template', 'vpn-upgrade.timer.j2') | b64encode }}
+DATA
+nft -c -f /etc/vpn-guard.nft
+runuser -u proxy -- squid -k parse -f /etc/vpn-squid.conf
+if $changed || ! nft list table inet vpn_guard >/dev/null 2>&1; then
+    systemctl daemon-reload
+    systemctl restart vpn-guard.service
+    systemctl restart vpn-upgrade.timer
+    echo config-changed
+else
+    systemctl start vpn-guard.service
+fi
+nft list table inet vpn_guard >/dev/null
+systemctl enable --now vpn-upgrade.timer

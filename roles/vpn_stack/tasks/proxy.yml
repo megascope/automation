@@ -1,0 +1,17 @@
+- name: Create missing proxy device
+  ansible.builtin.command: >-
+    incus config device add {{ vpn_stack_name }} {{ vpn_proxy.name }} proxy
+    listen={{ vpn_proxy.listen }} connect={{ vpn_proxy.connect }}
+  when: vpn_proxy.name not in vpn_existing.get('devices', {})
+  changed_when: true
+
+- name: Reconcile existing proxy addresses
+  ansible.builtin.command: >-
+    incus config device set {{ vpn_stack_name }} {{ vpn_proxy.name }}
+    listen={{ vpn_proxy.listen }} connect={{ vpn_proxy.connect }}
+  when:
+    - vpn_proxy.name in vpn_existing.get('devices', {})
+    - >-
+      vpn_existing.devices[vpn_proxy.name].listen != vpn_proxy.listen or
+      vpn_existing.devices[vpn_proxy.name].connect != vpn_proxy.connect
+  changed_when: true

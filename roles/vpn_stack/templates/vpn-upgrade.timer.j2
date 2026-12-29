@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic updates inside the VPN container
+
+[Timer]
+OnCalendar={{ vpn_stack_update_schedule }}
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

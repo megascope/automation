@@ -1,0 +1,9 @@
+[Unit]
+Description=Update VPN container packages
+After=network-online.target nordvpnd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vpn-upgrade
+TimeoutStartSec=45min

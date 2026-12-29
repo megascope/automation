@@ -1,0 +1,12 @@
+vpn_stack_name: vpn-stack
+vpn_stack_image: images:debian/13
+vpn_stack_downloads: /srv/vpn-downloads
+vpn_stack_download_owner: "{{ main_user }}"
+vpn_stack_squid_address: 127.0.0.1
+vpn_stack_squid_port: 3128
+vpn_stack_web_port: 9002
+vpn_stack_country: ""
+vpn_stack_upgrade: false
+vpn_stack_update_schedule: Sun *-*-* 04:00:00 UTC
+vpn_stack_iplayer_version: '3.37'
+vpn_stack_iplayer_sha256: a82b8ac8b0cdb78de9998ce99921122b4ac9df303173105eda829ce53bbb7805

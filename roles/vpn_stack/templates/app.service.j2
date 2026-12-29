@@ -1,0 +1,23 @@
+[Unit]
+Description=VPN-only {{ app }}
+Requires=vpn-guard.service
+After=vpn-guard.service nordvpnd.service network-online.target
+Wants=nordvpnd.service network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User={{ 'proxy' if app == 'squid' else 'qbittorrent' }}
+BindReadOnlyPaths=/etc/vpn-dns.conf:/etc/resolv.conf
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ExecStartPre=/usr/bin/test -e /sys/class/net/nordlynx
+{% if app == 'squid' %}
+ExecStart=/usr/sbin/squid -N -f /etc/vpn-squid.conf
+{% else %}
+ExecStart=/usr/bin/qbittorrent-nox --webui-port={{ vpn_stack_web_port }}
+{% endif %}
+Restart=on-failure
+RestartSec=15s
+
+[Install]
+WantedBy=multi-user.target

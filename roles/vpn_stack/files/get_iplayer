@@ -1,0 +1,16 @@
+#!/bin/sh
+# Use the mapped downloads UID, with a separate profile and VPN-only DNS.
+set -eu
+systemctl is-active --quiet vpn-guard.service
+nft list table inet vpn_guard >/dev/null
+if ! ip -4 addr show dev nordlynx 2>/dev/null | grep -q 'inet '; then
+    echo "NordLynx is disconnected" >&2
+    exit 1
+fi
+exec systemd-run --quiet --wait --pipe --collect \
+    --uid=qbittorrent --setenv=HOME=/var/lib/get-iplayer \
+    --working-directory=/downloads/iplayer \
+    -p NoNewPrivileges=yes -p CapabilityBoundingSet= \
+    -p InaccessiblePaths=/var/lib/qbittorrent \
+    -p BindReadOnlyPaths=/etc/vpn-dns.conf:/etc/resolv.conf \
+    /usr/local/lib/get-iplayer/get_iplayer --output=/downloads/iplayer "$@"

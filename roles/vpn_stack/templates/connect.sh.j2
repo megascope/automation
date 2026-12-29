@@ -1,0 +1,39 @@
+set -euo pipefail
+settings=$(nordvpn settings)
+ensure() {
+    if ! grep -Fqx "$1" <<<"$settings"; then
+        shift
+        nordvpn set "$@"
+        echo vpn-changed
+    fi
+}
+ensure 'Protocol: NordLynx' protocol nordlynx
+ensure 'Firewall: enabled' firewall on
+ensure 'Kill Switch: enabled' killswitch on
+country='{{ vpn_stack_country }}'
+if ! grep -q '^Auto-connect: enabled' <<<"$settings" || [ "$(cat /etc/vpn-country 2>/dev/null || true)" != "$country" ]; then
+    nordvpn set autoconnect on ${country:+"$country"}
+    echo "$country" >/etc/vpn-country
+    echo vpn-changed
+fi
+if ! nordvpn status | grep -q '^Status: Connected'; then
+    nordvpn connect ${country:+"$country"}
+    echo vpn-changed
+fi
+nordvpn status | grep '^Status: Connected'
+ip -4 addr show dev nordlynx | grep -q 'inet '
+nft list table inet vpn_guard >/dev/null
+nordvpn settings | grep -Fx 'Kill Switch: enabled'
+for app in vpn-squid vpn-qbittorrent; do
+    if ! systemctl is-enabled -q "$app" || ! systemctl is-active -q "$app"; then
+        systemctl enable --now "$app"
+        echo vpn-changed
+    fi
+done
+for port in 3128 {{ vpn_stack_web_port }}; do
+    for attempt in {1..20}; do
+        if ss -lntH "sport = :$port" | grep -q "127.0.0.1:$port "; then break; fi
+        sleep 1
+    done
+    ss -lntH "sport = :$port" | grep -q "127.0.0.1:$port "
+done

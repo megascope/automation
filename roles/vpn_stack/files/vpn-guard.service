@@ -1,0 +1,9 @@
+[Unit]
+Description=Restrict VPN workloads to NordLynx
+After=nftables.service
+Before=vpn-squid.service vpn-qbittorrent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/vpn-guard.nft
+RemainAfterExit=yes

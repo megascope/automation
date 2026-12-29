@@ -1,0 +1,38 @@
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+packages=(perl ffmpeg atomicparsley libwww-perl liblwp-protocol-https-perl
+          libxml-libxml-perl libmojolicious-perl libhtml-parser-perl libencode-locale-perl)
+if ! dpkg-query -W -f='${Status}\n' "${packages[@]}" 2>/dev/null |
+    grep -c '^install ok installed$' | grep -qx {% raw %}"${#packages[@]}"{% endraw %}; then
+    apt-get --error-on=any update
+    apt-get install -y --no-install-recommends "${packages[@]}"
+    echo iplayer-changed
+fi
+version={{ vpn_stack_iplayer_version | quote }}
+digest={{ vpn_stack_iplayer_sha256 | quote }}
+dest=/usr/local/lib/get-iplayer/get_iplayer
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+if ! echo "$digest  $dest" | sha256sum --status -c - 2>/dev/null; then
+    curl --proto '=https' --retry 3 -fsS "https://raw.githubusercontent.com/get-iplayer/get_iplayer/v$version/get_iplayer" -o "$tmp"
+    echo "$digest  $tmp" | sha256sum -c -
+    perl -c "$tmp"
+    install -D -m 0755 "$tmp" "$dest"
+    echo iplayer-changed
+fi
+if [ ! -d /var/lib/get-iplayer ]; then
+    install -d -m 0700 -o qbittorrent -g qbittorrent /var/lib/get-iplayer
+    echo iplayer-changed
+fi
+if [ ! -d /downloads/iplayer ]; then
+    runuser -u qbittorrent -- mkdir -m 0750 /downloads/iplayer
+    echo iplayer-changed
+fi
+runuser -u qbittorrent -- test -w /downloads/iplayer
+base64 -d >"$tmp" <<'DATA'
+{{ (lookup('file', 'get_iplayer') + '\n') | b64encode }}
+DATA
+if ! cmp -s "$tmp" /usr/local/bin/get_iplayer; then
+    install -m 0755 "$tmp" /usr/local/bin/get_iplayer
+    echo iplayer-changed
+fi

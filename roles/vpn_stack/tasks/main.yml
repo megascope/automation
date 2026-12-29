@@ -1,0 +1,170 @@
+- name: Manage the VPN system container locally through Incus
+  become: true
+  when: not ansible_check_mode
+  block:
+    - name: Validate instance and forwarding settings
+      ansible.builtin.assert:
+        that:
+          - vpn_stack_name is match('^[a-z][a-z0-9-]*$')
+          - vpn_stack_web_port | int > 1023 and vpn_stack_web_port | int < 65536
+          - vpn_stack_web_port | int != 3128
+          - vpn_stack_squid_port | int > 1023 and vpn_stack_squid_port | int < 65536
+          - vpn_stack_country is match('^[A-Za-z_]*$')
+          - vpn_stack_squid_address in ['127.0.0.1', ansible_facts.get(tailscale_interface_name | default('tailscale0'), {}).get('ipv4', {}).get('address', '')]
+          - vpn_stack_squid_address | length > 0
+          - vpn_stack_squid_address != '0.0.0.0'
+
+    - name: Inspect existing instances
+      ansible.builtin.command: incus list --format=json
+      register: vpn_instances
+      changed_when: false
+
+    - name: Locate managed instance
+      ansible.builtin.set_fact:
+        vpn_existing: "{{ vpn_instances.stdout | from_json | selectattr('name', 'equalto', vpn_stack_name) | first | default({}) }}"
+
+    - name: Do not adopt unrelated or privileged instances
+      ansible.builtin.assert:
+        that:
+          - vpn_existing.config.get('user.ansible_role') == 'vpn_stack'
+          - not vpn_existing.expanded_config.get('security.privileged', 'false') | bool
+      when: vpn_existing | length > 0
+
+    - name: Refuse to silently switch an existing downloads mount
+      ansible.builtin.assert:
+        that:
+          - vpn_existing.devices.downloads.source == vpn_stack_downloads
+          - vpn_existing.devices.downloads.path == '/downloads'
+          - vpn_existing.devices.downloads.shift | bool
+      when: "'downloads' in vpn_existing.get('devices', {})"
+
+    - name: Create Debian system container with NordLynx kernel support
+      ansible.builtin.command: >-
+        incus init {{ vpn_stack_image }} {{ vpn_stack_name }}
+        -c user.ansible_role=vpn_stack -c security.privileged=false
+        -c boot.autostart=true -c linux.kernel_modules=wireguard
+        -c linux.sysctl.net.ipv6.conf.all.disable_ipv6=1
+        -c linux.sysctl.net.ipv6.conf.default.disable_ipv6=1
+      when: not vpn_existing
+      changed_when: true
+
+    - name: Check downloads owner before provisioning
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ vpn_stack_download_owner }}"
+
+    - name: Require a non-system downloads owner
+      ansible.builtin.assert:
+        that: ansible_facts.getent_passwd[vpn_stack_download_owner][1] | int >= 1000
+
+    - name: Ensure persistent downloads directory exists
+      ansible.builtin.file:
+        path: "{{ vpn_stack_downloads }}"
+        owner: "{{ vpn_stack_download_owner }}"
+        follow: false
+        state: directory
+        mode: '0750'
+
+    - name: Mount downloads with shifted IDs
+      ansible.builtin.command:
+        argv: [incus, config, device, add, "{{ vpn_stack_name }}", downloads, disk,
+               "source={{ vpn_stack_downloads }}", path=/downloads, shift=true]
+      when: "'downloads' not in vpn_existing.get('devices', {})"
+      changed_when: true
+
+    - name: Start the system container
+      ansible.builtin.command: incus start {{ vpn_stack_name }}
+      when: vpn_existing.get('status') != 'Running'
+      changed_when: true
+
+    - name: Wait for guest networking
+      ansible.builtin.command: incus exec {{ vpn_stack_name }} -- ip -4 route show default
+      register: vpn_network
+      retries: 15
+      delay: 3
+      until: vpn_network.rc == 0 and vpn_network.stdout | length > 0
+      changed_when: false
+
+    - name: Install native guest packages from signed repositories
+      ansible.builtin.command:
+        cmd: incus exec {{ vpn_stack_name }} -- bash -se
+        stdin: "{{ lookup('file', 'packages.sh') }}"
+      register: vpn_packages
+      changed_when: "'Setting up ' in vpn_packages.stdout"
+
+    - name: Apply per-user network restrictions and native service units
+      ansible.builtin.command:
+        cmd: incus exec {{ vpn_stack_name }} -- bash -se
+        stdin: "{{ lookup('template', 'configure.sh.j2') }}"
+      register: vpn_configuration
+      changed_when: "'config-changed' in vpn_configuration.stdout"
+
+    - name: Upgrade guest packages on demand
+      ansible.builtin.command: incus exec {{ vpn_stack_name }} -- /usr/local/sbin/vpn-upgrade
+      register: vpn_upgrade
+      changed_when: "'Setting up ' in vpn_upgrade.stdout"
+      when: vpn_stack_upgrade | bool
+
+    - name: Check for a manual NordVPN login without returning account data
+      ansible.builtin.command: incus exec {{ vpn_stack_name }} -- sh -c 'nordvpn account >/dev/null 2>&1'
+      register: vpn_login
+      changed_when: false
+      failed_when: vpn_login.rc not in [0, 1]
+
+    - name: Report a lost login on a configured instance
+      ansible.builtin.assert:
+        that: vpn_login.rc == 0
+        fail_msg: Check NordVPN connectivity and account status inside the guest.
+      when: "'qbt' in vpn_existing.get('devices', {})"
+
+    - name: Explain first login
+      ansible.builtin.debug:
+        msg: >-
+          Log in inside the guest with incus exec {{ vpn_stack_name }} -- nordvpn login
+          then rerun the vpn_stack tag. No application ports are added before first login.
+      when: vpn_login.rc != 0
+
+    - name: Connect NordLynx and enable the guarded applications
+      ansible.builtin.command:
+        cmd: incus exec {{ vpn_stack_name }} -- bash -se
+        stdin: "{{ lookup('template', 'connect.sh.j2') }}"
+      register: vpn_connected
+      changed_when: "'vpn-changed' in vpn_connected.stdout"
+      when: vpn_login.rc == 0
+
+    - name: Forward services into guest loopback through Incus
+      ansible.builtin.include_tasks: proxy.yml
+      loop:
+        - name: squid
+          listen: "tcp:{{ vpn_stack_squid_address }}:{{ vpn_stack_squid_port }}"
+          connect: tcp:127.0.0.1:3128
+        - name: qbt
+          listen: "tcp:127.0.0.1:{{ vpn_stack_web_port }}"
+          connect: "tcp:127.0.0.1:{{ vpn_stack_web_port }}"
+      loop_control:
+        loop_var: vpn_proxy
+      when: vpn_login.rc == 0
+
+    - name: Verify forwarded Web UI and require authentication for the API
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vpn_stack_web_port }}{{ item.path }}"
+        status_code: "{{ item.status }}"
+        use_proxy: false
+      loop:
+        - { path: '/', status: 200 }
+        - { path: '/api/v2/app/version', status: 403 }
+      when: vpn_login.rc == 0
+
+    - name: Install native get_iplayer and media tools
+      ansible.builtin.command:
+        cmd: incus exec {{ vpn_stack_name }} -- bash -se
+        stdin: "{{ lookup('template', 'iplayer.sh.j2') }}"
+      register: vpn_iplayer
+      changed_when: "'iplayer-changed' in vpn_iplayer.stdout"
+
+    - name: Verify get_iplayer under the VPN guard
+      ansible.builtin.command: incus exec {{ vpn_stack_name }} -- get_iplayer -V
+      register: vpn_iplayer_check
+      changed_when: false
+      failed_when: vpn_iplayer_check.rc != 0 or vpn_stack_iplayer_version not in (vpn_iplayer_check.stdout ~ vpn_iplayer_check.stderr)
+      when: vpn_login is not defined or vpn_login.rc == 0

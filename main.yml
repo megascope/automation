@@ -66,3 +66,9 @@
 - hosts: grafana_hosts
   roles:
     - { role: grafana, tags: grafana }
+
+- hosts: incus_hosts
+  roles:
+    - role: vpn_stack
+      when: vpn_stack_enabled | default(false) | bool
+      tags: [vpn_stack]

@@ -1,0 +1,20 @@
+# Replace only our own table atomically. A disconnected tunnel must never
+# send app traffic (including DNS and established connections) out eth0.
+table inet vpn_guard
+delete table inet vpn_guard
+table inet vpn_guard {
+    chain output {
+        type filter hook output priority -10; policy accept;
+        meta skuid { "proxy", "qbittorrent" } jump vpn_only
+    }
+    chain vpn_only {
+        # WireGuard's encrypted UDP packet retains the originating skuid.
+        # Only the privileged transport can set NordVPN's socket mark.
+        oifname "eth0" meta mark 0xe1f1 ct mark 0xe1f1 udp dport 51820 counter accept
+        # Squid workers exchange IPC datagrams on ephemeral loopback ports.
+        meta skuid "proxy" oifname "lo" ip daddr 127.0.0.1 udp dport 32768-60999 accept
+        oifname "lo" ip daddr 127.0.0.1 ct direction reply accept
+        oifname "nordlynx" meta nfproto ipv4 accept
+        counter reject
+    }
+}

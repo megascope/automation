@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+exec 9>/run/vpn-upgrade.lock
+flock -w 120 9
+apt-get -o Acquire::Retries=3 --error-on=any update
+apt-get -y --no-remove -o Dpkg::Options::=--force-confold upgrade
+
+# Debian does not know about our custom units. Refresh running applications
+# if their executable was replaced, leaving stopped services alone.
+for unit in vpn-squid vpn-qbittorrent; do
+    pid=$(systemctl show "$unit" -p MainPID --value)
+    if [[ "$pid" != 0 && "$(readlink "/proc/$pid/exe")" == *" (deleted)" ]]; then
+        systemctl try-restart "$unit"
+    fi
+done
