@@ -1,0 +1,25 @@
+// Managed by Ansible.
+APT::Periodic::Enable "1";
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+{% if unattended_upgrades_reboot_time %}
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ unattended_upgrades_reboot_time }}";
+{% else %}
+Unattended-Upgrade::Automatic-Reboot "false";
+{% endif %}
+
+// APT merges list entries unless both distribution defaults are cleared.
+#clear Unattended-Upgrade::Allowed-Origins;
+#clear Unattended-Upgrade::Origins-Pattern;
+{% if ansible_facts.distribution == 'Debian' %}
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+{% else %}
+Unattended-Upgrade::Allowed-Origins {
+    "Ubuntu:${distro_codename}-security";
+    "UbuntuESMApps:${distro_codename}-apps-security";
+    "UbuntuESM:${distro_codename}-infra-security";
+};
+{% endif %}

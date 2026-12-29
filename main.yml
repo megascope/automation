@@ -26,6 +26,9 @@
     - { role: packages, tags: packages, when: "'packages_hosts' not in group_names" }
     - { role: users, tags: users }
     - { role: sshguard, tags: sshguard, when: sshguard_enabled | bool }
+    - role: unattended_upgrades
+      tags: unattended_upgrades
+      when: unattended_upgrades_enabled | bool
 
 - hosts: packages_hosts
   roles:

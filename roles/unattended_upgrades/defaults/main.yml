@@ -1,0 +1,5 @@
+---
+# Opt in per inventory. Only distribution security archives are eligible.
+unattended_upgrades_enabled: false
+# Local HH:MM. Leave empty for manual reboots.
+unattended_upgrades_reboot_time: ""
