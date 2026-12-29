@@ -8,7 +8,7 @@ services:
       - PGID={{ compose_prowlarr_guid }}
       - TZ={{ time_zone }}
     volumes:
-      - prowlarr-config:/config
+      - "{{ compose_prowlarr_config_directory or 'prowlarr-config' }}:/config"
 {% if compose_prowlarr_ports %}
     ports:
 {% for line in compose_prowlarr_ports %}
@@ -30,5 +30,14 @@ services:
     #  - "8191:8191"
     restart: unless-stopped
 
+{% if not compose_prowlarr_config_directory %}
 volumes:
   prowlarr-config:
+{% endif %}
+{% if compose_runtime == 'incus' and 'prowlarr' in (incus_compose_app_ipv4_addresses | default({})) %}
+networks:
+  default:
+    x-incus:
+      ipv4.address: "{{ incus_compose_app_ipv4_addresses.prowlarr }}"
+      ipv4.nat: "true"
+{% endif %}

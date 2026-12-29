@@ -1,0 +1,9 @@
+- name: Create persistent Prowlarr config directory
+  become: true
+  ansible.builtin.file:
+    path: "{{ compose_prowlarr_config_directory }}"
+    state: directory
+    owner: "{{ compose_prowlarr_uuid }}"
+    group: "{{ compose_prowlarr_guid }}"
+    mode: '0700'
+  when: compose_prowlarr_config_directory is not none

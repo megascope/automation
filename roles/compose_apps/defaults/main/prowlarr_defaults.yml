@@ -9,3 +9,6 @@ compose_prowlarr_guid: 1000
 
 compose_prowlarr_ports:
   - 127.0.0.1:9696:9696
+
+compose_prowlarr_tasks: true
+compose_prowlarr_config_directory: null

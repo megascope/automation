@@ -1,5 +1,5 @@
 #!/bin/sh
 
-{% for item in compose_apps %}
+{% for item in compose_apps if item not in compose_recreate_exclude %}
 {{ compose_project_root }}/recreate_container {{ item }} "$@"
 {% endfor %}

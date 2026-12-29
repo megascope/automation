@@ -21,6 +21,14 @@
   </rule>
 {% endfor %}
 {% endif %}
+{% for rule in incus_firewalld_host_rules | default([]) if rule.app in incus_app_sources %}
+  <rule family="ipv4">
+    <source address="{{ incus_app_sources[rule.app] | e }}"/>
+    <destination address="{{ rule.destination | e }}"/>
+    <port port="{{ rule.port | int }}" protocol="tcp"/>
+    <accept/>
+  </rule>
+{% endfor %}
   <rule family="ipv6" priority="100">
     <source address="::/0"/>
     <drop/>

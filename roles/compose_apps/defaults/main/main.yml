@@ -3,6 +3,7 @@ time_zone: "Etc/UTC"
 compose_user: root
 compose_project_root: /opt/docker-projects
 compose_apps: []
+compose_recreate_exclude: []
 
 compose_commands:
   docker: docker compose

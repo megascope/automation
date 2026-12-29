@@ -50,6 +50,23 @@
   become: true
   tags: banner
 
+- name: Manage subnet routes on an enrolled Tailscale node
+  become: true
+  when: tailscale_accept_routes is defined
+  tags: tailscale_routes
+  block:
+    - name: Read current Tailscale preferences
+      ansible.builtin.command: tailscale debug prefs
+      register: tailscale_preferences
+      check_mode: false
+      changed_when: false
+      no_log: true
+
+    - name: Set route acceptance without modifying other Tailscale settings
+      ansible.builtin.command: "tailscale set --accept-routes={{ tailscale_accept_routes | bool | lower }}"
+      when: (tailscale_preferences.stdout | from_json).RouteAll != (tailscale_accept_routes | bool)
+      changed_when: true
+
 - name: Configure IP forwarding
   tags:
     - firewall

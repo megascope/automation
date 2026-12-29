@@ -3,7 +3,7 @@
 
 - name: Discover current Compose subnets for Tailscale exceptions
   ansible.builtin.set_fact:
-    incus_app_sources: "{{ incus_networks.stdout | from_json | incus_tailnet_sources(incus_firewalld_tailnet_rules) }}"
+    incus_app_sources: "{{ incus_networks.stdout | from_json | incus_tailnet_sources(incus_firewalld_tailnet_rules + incus_firewalld_host_rules) }}"
 
 - name: Report exceptions withheld until Compose creates the bridge
   ansible.builtin.debug:
