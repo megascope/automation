@@ -8,3 +8,6 @@ packages_caddy_restart_sec: 5s
 
 # A list of jinja templates to copy to the web root.
 packages_caddy_srv_templates: []
+
+# Basenames of the manually provisioned TLS files in /etc/ssl/private.
+packages_caddy_tls_files: []

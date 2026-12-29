@@ -1,3 +1,7 @@
+- name: Manage Caddy TLS permissions
+  ansible.builtin.import_tasks: caddy_tls.yml
+  become: true
+
 - name: Create caddy web root directory
   ansible.builtin.file:
     path: "{{ packages_caddy_srv }}"

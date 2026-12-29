@@ -1,0 +1,48 @@
+- name: Protect the private TLS directory while allowing Caddy to read it
+  ansible.builtin.file:
+    path: /etc/ssl/private
+    state: directory
+    owner: root
+    group: "{{ packages_caddy_group }}"
+    mode: '0750'
+
+# Debian's ssl-cert package otherwise sets root:ssl-cert 0710 at installation.
+- name: Keep the directory permissions across Debian package installations
+  when: ansible_facts.os_family == 'Debian'
+  block:
+    - name: Read the private directory ownership override
+      ansible.builtin.command: dpkg-statoverride --list /etc/ssl/private
+      register: packages_caddy_override
+      changed_when: false
+      failed_when: packages_caddy_override.rc not in [0, 1]
+      check_mode: false
+
+    - name: Set the private directory ownership override
+      ansible.builtin.command: >-
+        dpkg-statoverride --force-statoverride-add --add
+        root {{ packages_caddy_group }} 750 /etc/ssl/private
+      when: packages_caddy_override.stdout != 'root ' ~ packages_caddy_group ~ ' 750 /etc/ssl/private'
+      changed_when: true
+
+# A new host can be provisioned before its certificate arrives. Never recurse
+# over unrelated keys or follow symlinks to files managed by other services.
+- name: Find installed Caddy certificates and keys
+  ansible.builtin.find:
+    paths: /etc/ssl/private
+    patterns: "{{ packages_caddy_tls_files }}"
+    file_type: file
+    recurse: false
+  when: packages_caddy_tls_files | length > 0
+  register: packages_caddy_tls_installed
+
+- name: Keep installed Caddy TLS files writable only by root
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: file
+    follow: false
+    owner: root
+    group: "{{ packages_caddy_group }}"
+    mode: '0640'
+  loop: "{{ packages_caddy_tls_installed.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
