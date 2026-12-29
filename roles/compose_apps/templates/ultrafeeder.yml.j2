@@ -8,6 +8,11 @@ services:
     image: {{ compose_ultrafeeder_image }}
 {% endif %}
     container_name: ultrafeeder
+{% if compose_runtime == 'incus' and compose_ultrafeeder_ipv4 is defined %}
+    networks:
+      default:
+        ipv4_address: "{{ compose_ultrafeeder_ipv4 }}"
+{% endif %}
     hostname: ultrafeeder
     restart: {{ compose_ultrafeeder_restart_policy }}
 {% if compose_ultrafeeder_device_cgroup_rules %}
@@ -105,15 +110,22 @@ services:
     volumes:
       - /opt/adsb/ultrafeeder/globe_history:/var/globe_history
       - /opt/adsb/ultrafeeder/graphs1090:/var/lib/collectd
+{% if compose_runtime == 'docker' %}
       - /proc/diskstats:/proc/diskstats:ro
       - /dev/bus/usb:/dev/bus/usb
     tmpfs:
       - /run:exec,size=256M
+{% endif %}
 
 {% if compose_ultrafeeder_piaware_enabled %}
   piaware:
     image: ghcr.io/sdr-enthusiasts/docker-piaware:latest
-    container_name: piaware
+    container_name: {{ compose_ultrafeeder_piaware_name | default('piaware') }}
+{% if compose_runtime == 'incus' and compose_ultrafeeder_piaware_ipv4 is defined %}
+    networks:
+      default:
+        ipv4_address: "{{ compose_ultrafeeder_piaware_ipv4 }}"
+{% endif %}
     restart: always
     environment:
       - TZ=${FEEDER_TZ}
@@ -139,9 +151,11 @@ services:
     depends_on:
       - ultrafeeder
 
+{% if compose_runtime == 'docker' %}
     tmpfs:
       - /run:exec,size=64M
       - /var/log
+{% endif %}
 {% endif %}
 
 {% if compose_ultrafeeder_fr24_enabled %}
@@ -165,5 +179,14 @@ services:
       - UATPORT=30978
 {% endif %}
 
+{% if compose_runtime == 'docker' %}
     dns_search: . # prevents rare connection issues related to a bug in docker and fr24feed
+{% endif %}
+{% endif %}
+{% if compose_runtime == 'incus' and 'ultrafeeder' in (incus_compose_app_ipv4_addresses | default({})) %}
+networks:
+  default:
+    x-incus:
+      ipv4.address: "{{ incus_compose_app_ipv4_addresses.ultrafeeder }}"
+      ipv4.nat: "true"
 {% endif %}
