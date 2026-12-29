@@ -29,6 +29,21 @@ if [ ! -d /downloads/iplayer ]; then
     echo iplayer-changed
 fi
 runuser -u qbittorrent -- test -w /downloads/iplayer
+profile=/var/lib/get-iplayer/.get_iplayer
+if [ -L "$profile" ]; then
+    test "$(readlink "$profile")" = /downloads/iplayer || {
+        echo "Unexpected get_iplayer profile link at $profile" >&2
+        exit 1
+    }
+else
+    # Earlier versions created an empty directory during the version check.
+    # Never replace a populated profile or a regular file.
+    if [ -e "$profile" ]; then
+        runuser -u qbittorrent -- rmdir "$profile"
+    fi
+    runuser -u qbittorrent -- ln -sT /downloads/iplayer "$profile"
+    echo iplayer-changed
+fi
 base64 -d >"$tmp" <<'DATA'
 {{ (lookup('file', 'get_iplayer') + '\n') | b64encode }}
 DATA

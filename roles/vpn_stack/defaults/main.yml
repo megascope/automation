@@ -1,7 +1,10 @@
 vpn_stack_name: vpn-stack
 vpn_stack_image: images:debian/13
 vpn_stack_downloads: /srv/vpn-downloads
+vpn_stack_qbt_home: "/srv/{{ vpn_stack_name }}/qbittorrent"
+vpn_stack_nordvpn_state: "/var/lib/vpn-stack/{{ vpn_stack_name }}-nordvpn"
 vpn_stack_download_owner: "{{ main_user }}"
+vpn_stack_download_traverse_user: ""
 vpn_stack_squid_address: 127.0.0.1
 vpn_stack_squid_port: 3128
 vpn_stack_web_port: 9002

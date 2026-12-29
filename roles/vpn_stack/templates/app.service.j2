@@ -14,6 +14,7 @@ ExecStartPre=/usr/bin/test -e /sys/class/net/nordlynx
 {% if app == 'squid' %}
 ExecStart=/usr/sbin/squid -N -f /etc/vpn-squid.conf
 {% else %}
+ExecStartPre=/usr/bin/mountpoint -q /var/lib/qbittorrent
 ExecStart=/usr/bin/qbittorrent-nox --webui-port={{ vpn_stack_web_port }}
 {% endif %}
 Restart=on-failure

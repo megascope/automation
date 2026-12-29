@@ -14,14 +14,19 @@ install_config() {
 uid=$(stat -c %u /downloads)
 test "$uid" -ge 1000 && test "$uid" -lt 65534 || { echo 'Downloads require a mapped non-root owner'; exit 1; }
 if ! id qbittorrent >/dev/null 2>&1; then
-    useradd -u "$uid" -U -m -d /var/lib/qbittorrent -s /usr/sbin/nologin qbittorrent
+    useradd -u "$uid" -U -M -d /var/lib/qbittorrent -s /usr/sbin/nologin qbittorrent
     changed=true
 fi
 test "$(id -u qbittorrent)" = "$uid"
 runuser -u qbittorrent -- test -w /downloads
+runuser -u qbittorrent -- test -w /var/lib/qbittorrent
 profile=/var/lib/qbittorrent/.config/qBittorrent
 # qBittorrent owns subsequent profile changes, including its Web UI password.
 if [ ! -f "$profile/qBittorrent.conf" ]; then
+    test -z "$(find /var/lib/qbittorrent -mindepth 1 -print -quit)" || {
+        echo 'Refusing to seed an incomplete qBittorrent home' >&2
+        exit 1
+    }
     runuser -u qbittorrent -- mkdir -p "$profile"
     echo '{{ lookup("file", "vpn-qbittorrent.conf") | b64encode }}' | base64 -d >"$tmp"
     install -m 0600 -o qbittorrent -g qbittorrent "$tmp" "$profile/qBittorrent.conf"

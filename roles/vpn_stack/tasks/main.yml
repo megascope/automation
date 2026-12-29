@@ -3,9 +3,18 @@
   when: not ansible_check_mode
   block:
     - name: Validate instance and forwarding settings
+      tags: vpn_stack_helpers
       ansible.builtin.assert:
         that:
           - vpn_stack_name is match('^[a-z][a-z0-9-]*$')
+          - vpn_stack_nordvpn_state is match('^/var/lib/vpn-stack/[a-z][a-z0-9-]*$')
+          - not (vpn_stack_downloads + '/').startswith('/var/lib/vpn-stack/')
+          - not (vpn_stack_qbt_home + '/').startswith('/var/lib/vpn-stack/')
+          - not '/var/lib/vpn-stack/'.startswith(vpn_stack_downloads + '/')
+          - not '/var/lib/vpn-stack/'.startswith(vpn_stack_qbt_home + '/')
+          - vpn_stack_qbt_home is match('^/[^/].*[^/]$')
+          - not (vpn_stack_qbt_home + '/').startswith(vpn_stack_downloads + '/')
+          - not (vpn_stack_downloads + '/').startswith(vpn_stack_qbt_home + '/')
           - vpn_stack_web_port | int > 1023 and vpn_stack_web_port | int < 65536
           - vpn_stack_web_port | int != 3128
           - vpn_stack_squid_port | int > 1023 and vpn_stack_squid_port | int < 65536
@@ -38,6 +47,24 @@
           - vpn_existing.devices.downloads.shift | bool
       when: "'downloads' in vpn_existing.get('devices', {})"
 
+    - name: Refuse to replace the configured qBittorrent home
+      ansible.builtin.assert:
+        that:
+          - vpn_existing.devices.qbt_home.type == 'disk'
+          - vpn_existing.devices.qbt_home.source == vpn_stack_qbt_home
+          - vpn_existing.devices.qbt_home.path == '/var/lib/qbittorrent'
+          - vpn_existing.devices.qbt_home.shift | bool
+      when: "'qbt_home' in vpn_existing.get('devices', {})"
+
+    - name: Refuse to replace the configured NordVPN state mount
+      ansible.builtin.assert:
+        that:
+          - vpn_existing.devices.nordvpn_state.type == 'disk'
+          - vpn_existing.devices.nordvpn_state.source == vpn_stack_nordvpn_state
+          - vpn_existing.devices.nordvpn_state.path == '/var/lib/nordvpn'
+          - vpn_existing.devices.nordvpn_state.shift | bool
+      when: "'nordvpn_state' in vpn_existing.get('devices', {})"
+
     - name: Create Debian system container with NordLynx kernel support
       ansible.builtin.command: >-
         incus init {{ vpn_stack_image }} {{ vpn_stack_name }}
@@ -57,13 +84,36 @@
       ansible.builtin.assert:
         that: ansible_facts.getent_passwd[vpn_stack_download_owner][1] | int >= 1000
 
-    - name: Ensure persistent downloads directory exists
+    - name: Ensure shared downloads and working directories belong to the mapped user
       ansible.builtin.file:
-        path: "{{ vpn_stack_downloads }}"
+        path: "{{ item }}"
         owner: "{{ vpn_stack_download_owner }}"
+        group: "{{ ansible_facts.getent_passwd[vpn_stack_download_owner][2] }}"
         follow: false
         state: directory
         mode: '0750'
+      loop:
+        - "{{ vpn_stack_downloads }}"
+        - "{{ vpn_stack_downloads }}/complete"
+        - "{{ vpn_stack_downloads }}/incomplete"
+
+    - name: Let the host Compose user stat the completed downloads mount
+      tags: vpn_stack_download_access
+      when: vpn_stack_download_traverse_user | length > 0
+      block:
+        - name: Install filesystem ACL tools
+          ansible.builtin.apt:
+            name: acl
+            state: present
+
+        - name: Allow traversal without directory listing or inherited grants
+          ansible.posix.acl:
+            path: "{{ vpn_stack_downloads }}"
+            etype: user
+            entity: "{{ vpn_stack_download_traverse_user }}"
+            permissions: '--x'
+            follow: false
+            state: present
 
     - name: Mount downloads with shifted IDs
       ansible.builtin.command:
@@ -85,12 +135,53 @@
       until: vpn_network.rc == 0 and vpn_network.stdout | length > 0
       changed_when: false
 
+    - name: Persist an existing qBittorrent profile or attach the home for a new guest
+      ansible.builtin.command:
+        argv:
+          - bash
+          - -se
+          - --
+          - "{{ vpn_stack_name }}"
+          - "{{ vpn_stack_qbt_home }}"
+          - "{{ vpn_stack_download_owner }}"
+        stdin: "{{ lookup('file', 'mount-qbt-home.sh') }}"
+      when: "'qbt_home' not in vpn_existing.get('devices', {})"
+      changed_when: true
+
+    - name: Verify qBittorrent sees the host directory with the expected UID
+      ansible.builtin.command:
+        cmd: incus exec {{ vpn_stack_name }} -- bash -se
+        stdin: |
+          mountpoint -q /var/lib/qbittorrent
+          test "$(stat -c %u /var/lib/qbittorrent)" = "$(stat -c %u /downloads)"
+      changed_when: false
+
+    - name: Restrict the NordVPN state parent to host root
+      ansible.builtin.file:
+        path: "{{ vpn_stack_nordvpn_state | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+        follow: false
+
+    - name: Persist NordVPN state before package installation or first daemon start
+      ansible.builtin.command:
+        argv: [bash, -se, --, "{{ vpn_stack_name }}", "{{ vpn_stack_nordvpn_state }}"]
+        stdin: "{{ lookup('file', 'mount-nordvpn-state.sh') }}"
+      when: "'nordvpn_state' not in vpn_existing.get('devices', {})"
+      changed_when: true
+
+    - name: Verify the NordVPN state mount
+      ansible.builtin.command: incus exec {{ vpn_stack_name }} -- mountpoint -q /var/lib/nordvpn
+      changed_when: false
+
     - name: Install native guest packages from signed repositories
       ansible.builtin.command:
         cmd: incus exec {{ vpn_stack_name }} -- bash -se
         stdin: "{{ lookup('file', 'packages.sh') }}"
       register: vpn_packages
-      changed_when: "'Setting up ' in vpn_packages.stdout"
+      changed_when: "'Setting up ' in vpn_packages.stdout or 'backports-configured' in vpn_packages.stdout"
 
     - name: Apply per-user network restrictions and native service units
       ansible.builtin.command:
@@ -152,7 +243,7 @@
         use_proxy: false
       loop:
         - { path: '/', status: 200 }
-        - { path: '/api/v2/app/version', status: 403 }
+        - { path: '/api/v2/app/version', status: [401, 403] }
       when: vpn_login.rc == 0
 
     - name: Install native get_iplayer and media tools
@@ -168,3 +259,16 @@
       changed_when: false
       failed_when: vpn_iplayer_check.rc != 0 or vpn_stack_iplayer_version not in (vpn_iplayer_check.stdout ~ vpn_iplayer_check.stderr)
       when: vpn_login is not defined or vpn_login.rc == 0
+
+    - name: Install host commands for the VPN container
+      tags: vpn_stack_helpers
+      ansible.builtin.template:
+        src: host-command.sh.j2
+        dest: "/usr/local/bin/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: '0755'
+        validate: /bin/sh -n %s
+      loop:
+        - /usr/bin/nordvpn
+        - /usr/local/bin/get_iplayer

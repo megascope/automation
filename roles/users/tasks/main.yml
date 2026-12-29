@@ -70,9 +70,9 @@
     dest: /etc/sudoers.d/automation_sudoers
     owner: root
     group: root
-    mode: '400'
+    mode: '0440'
     validate: 'visudo -cf %s'
-  tags: automation_user
+  tags: [automation_user, sudoers]
   become: true
 
 - name: Create scripts directory
