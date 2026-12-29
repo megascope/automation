@@ -1,0 +1,44 @@
+---
+- name: Require public keys and prohibit direct root SSH
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-ansible-key-only.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by Ansible
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      AuthenticationMethods publickey
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+    validate: /usr/sbin/sshd -t -f %s
+  register: users_ssh_policy
+
+- name: Check effective OpenSSH configuration before reload
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/sshd
+      - -T
+      - -C
+      - "user={{ item }},host=localhost,addr=127.0.0.1"
+  loop:
+    - "{{ automation_user }}"
+    - root
+  register: users_sshd
+  changed_when: false
+  failed_when: >-
+    users_sshd.rc != 0 or
+    'permitrootlogin no' not in users_sshd.stdout_lines or
+    'pubkeyauthentication yes' not in users_sshd.stdout_lines or
+    'authenticationmethods publickey' not in users_sshd.stdout_lines or
+    'passwordauthentication no' not in users_sshd.stdout_lines or
+    'kbdinteractiveauthentication no' not in users_sshd.stdout_lines
+  check_mode: false
+  when: not ansible_check_mode or not users_ssh_policy.changed
+
+- name: Reload SSH without interrupting existing sessions
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  when: users_ssh_policy.changed

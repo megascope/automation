@@ -1,0 +1,40 @@
+---
+- name: Install and validate the host output filter
+  become: true
+  ansible.builtin.template:
+    src: "{{ firewall_output_filter_template }}"
+    dest: /etc/host-output.nft
+    mode: '0644'
+    validate: /usr/sbin/nft --check --file %s
+  register: output_filter_rules
+
+- name: Load the output filter before networking
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/host-output.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Apply host outbound network restrictions
+      DefaultDependencies=no
+      After=local-fs.target
+      Before=network-pre.target firewalld.service
+      Wants=network-pre.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft --file /etc/host-output.nft
+
+      [Install]
+      WantedBy=sysinit.target
+  register: output_filter_unit
+
+- name: Enable and apply the output filter
+  become: true
+  ansible.builtin.systemd_service:
+    name: host-output.service
+    daemon_reload: "{{ output_filter_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if output_filter_rules.changed or output_filter_unit.changed else 'started' }}"
+  when: not ansible_check_mode or not output_filter_unit.changed

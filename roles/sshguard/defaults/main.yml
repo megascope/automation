@@ -1,0 +1,3 @@
+---
+sshguard_enabled: false
+sshguard_trusted_interfaces: [lo]

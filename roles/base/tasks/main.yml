@@ -75,6 +75,13 @@
     file: forwarding.yml
   when: set_ipv4_forwarding | bool or set_ipv6_forwarding | bool
 
+- name: Preserve host-specific outbound restrictions
+  ansible.builtin.import_tasks: output_filter.yml
+  when:
+    - firewall_enable | bool
+    - firewall_output_filter_template is not none
+  tags: [firewall, firewall_output]
+
 - name: Setup firewall
   tags: firewall
   when: firewall_enable

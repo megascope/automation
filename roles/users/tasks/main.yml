@@ -93,3 +93,9 @@
   loop: "{{ automation_scripts + automation_scripts_host }}"
   become: true
   tags: automation_user, scripts
+
+- name: Enforce key-only SSH after provisioning administrator access
+  ansible.builtin.import_tasks: ssh.yml
+  become: true
+  when: users_ssh_key_only | bool
+  tags: ssh_hardening

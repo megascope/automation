@@ -25,6 +25,7 @@
     - { role: tang, tags: tang, when: tang_enable | bool }
     - { role: packages, tags: packages, when: "'packages_hosts' not in group_names" }
     - { role: users, tags: users }
+    - { role: sshguard, tags: sshguard, when: sshguard_enabled | bool }
 
 - hosts: packages_hosts
   roles:

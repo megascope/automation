@@ -1,5 +1,7 @@
 # Set to true in host or group vars to configure firewalld.
 firewall_enable: false
+# Optional independent nftables table for host-specific outbound restrictions.
+firewall_output_filter_template: null
 
 # Host services managed by the role.
 firewall_ssh: true

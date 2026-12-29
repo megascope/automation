@@ -1,0 +1,86 @@
+---
+- name: Install SSHGuard without starting its default all-port backend
+  become: true
+  ansible.builtin.apt:
+    name: [sshguard, nftables]
+    state: present
+    policy_rc_d: 101
+    install_recommends: false
+  register: sshguard_packages
+
+- name: Configure SSHGuard for the OpenSSH service
+  become: true
+  when: not (ansible_check_mode and sshguard_packages.changed)
+  block:
+    - name: Read effective SSH ports
+      ansible.builtin.command: /usr/sbin/sshd -T
+      changed_when: false
+      check_mode: false
+      register: sshguard_sshd
+
+    - name: Read the distribution's nftables backend
+      ansible.builtin.slurp:
+        src: /usr/libexec/sshguard/sshg-fw-nft-sets
+      register: sshguard_vendor
+
+    - name: Validate interfaces and ensure both drop rules can be scoped
+      ansible.builtin.assert:
+        that:
+          - sshguard_ports | length > 0
+          - sshguard_trusted_interfaces | reject('match', '^[a-zA-Z0-9_.-]+$') | list | length == 0
+          - sshguard_source.count(sshguard_match) == 2
+          - sshguard_source.count(' drop"') == 2
+
+    # Keep the package's block/release protocol and set lifecycle intact.
+    - name: Limit the IPv4 and IPv6 backend rules to SSH outside trusted interfaces
+      ansible.builtin.copy:
+        dest: /etc/sshguard/sshg-fw-ssh-only
+        content: "{{ sshguard_source | replace(sshguard_match, sshguard_replacement) }}"
+        owner: root
+        group: root
+        mode: '0755'
+        validate: /bin/sh -n %s
+      register: sshguard_backend
+
+    - name: Monitor only OpenSSH logs with temporary bans
+      ansible.builtin.copy:
+        dest: /etc/sshguard/sshguard.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          # Managed by Ansible
+          BACKEND="/etc/sshguard/sshg-fw-ssh-only"
+          LOGREADER="LANG=C journalctl -f -n0 -o cat -u ssh.service"
+          THRESHOLD=30
+          BLOCK_TIME=120
+          DETECTION_TIME=1800
+          WHITELIST_FILE=/etc/sshguard/whitelist
+        validate: /bin/sh -n %s
+      register: sshguard_config
+
+    - name: Enable SSHGuard and apply configuration changes
+      ansible.builtin.systemd_service:
+        name: sshguard
+        enabled: true
+        state: "{{ 'restarted' if sshguard_backend.changed or sshguard_config.changed else 'started' }}"
+
+    - name: Verify that each SSHGuard chain has only one SSH-specific drop rule
+      ansible.builtin.command: /usr/sbin/nft list chain {{ item }} sshguard blacklist
+      loop: [ip, ip6]
+      register: sshguard_chain
+      changed_when: false
+      until: >-
+        sshguard_chain.rc == 0 and
+        sshguard_chain.stdout.count(' drop') == 1 and
+        'tcp dport' in sshguard_chain.stdout and
+        'saddr @attackers' in sshguard_chain.stdout
+      retries: 5
+      delay: 1
+      when: not ansible_check_mode
+  vars:
+    sshguard_ports: "{{ sshguard_sshd.stdout | regex_findall('(?m)^port ([0-9]+)$') | unique }}"
+    sshguard_source: "{{ sshguard_vendor.content | b64decode }}"
+    sshguard_match: ' saddr @${NFT_SET} drop'
+    sshguard_replacement: >-
+      {{ ' saddr @${NFT_SET} ' }}{% for iface in sshguard_trusted_interfaces %}iifname != {{ iface }} {% endfor %}tcp dport { {{ sshguard_ports | join(', ') }} } counter drop
