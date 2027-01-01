@@ -1,0 +1,77 @@
+- name: Require distinct TLS hostnames without paths or explicit ports
+  ansible.builtin.assert:
+    that:
+      - compose_runtime == 'incus'
+      - endpoints | unique(case_sensitive=false) | length == endpoints | length
+      - endpoints | reject('match', '^tls://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$') | list | length == 0
+      - tailscale_interface_name is match('^[a-zA-Z0-9_-]+$')
+      - tailscale_ip == ansible_facts[tailscale_interface_name].ipv4.address
+  vars:
+    endpoints: "{{ compose_dnsdist_profiles.values() | map(attribute='upstream') | list }}"
+  no_log: true
+
+- name: Read local Tailscale peers including offline devices
+  ansible.builtin.command: tailscale status --json
+  register: dnsdist_status
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Resolve and validate client assignments before changing any DNS files
+  ansible.builtin.set_fact:
+    dnsdist_rules: >-
+      {{ dnsdist_status.stdout | from_json | dnsdist_clients(
+         compose_dnsdist_profiles, compose_dnsdist_default_profile, tailscale_ip) }}
+
+- name: Resolve the shared provider address at deploy time
+  ansible.builtin.getent:
+    database: ahostsv4
+    key: "{{ compose_dnsdist_bootstrap_name }}"
+
+- name: Pin provider addresses until the next deployment
+  ansible.builtin.set_fact:
+    dnsdist_backends: "{{ ansible_facts.getent_ahostsv4.keys() | sort }}"
+
+- name: Require at least one upstream IPv4 address
+  ansible.builtin.assert:
+    that:
+      - dnsdist_backends | length > 0
+      - dnsdist_backends | reject('match', '^[0-9]+([.][0-9]+){3}$') | list | length == 0
+
+- name: Install dnsdist configuration inside the private project directory
+  become: true
+  ansible.builtin.template:
+    src: dnsdist.conf.j2
+    dest: "{{ compose_project_root }}/dnsdist/dnsdist.conf"
+    owner: "{{ compose_user }}"
+    group: "{{ compose_user }}"
+    # The unprivileged OCI user reads this through a read-only file mount.
+    mode: '0644'
+  diff: false
+  no_log: true
+
+- name: Install Tailscale-only dnsdist forwarding
+  become: true
+  block:
+    - name: Validate the isolated nftables table before installing
+      ansible.builtin.template:
+        src: dnsdist.nft.j2
+        dest: /etc/dnsdist-forward.nft
+        mode: '0600'
+        validate: /usr/sbin/nft --check --file %s
+      register: dnsdist_forward_rules
+
+    - name: Install forwarding unit
+      ansible.builtin.copy:
+        src: dnsdist-forward.service
+        dest: /etc/systemd/system/dnsdist-forward.service
+        mode: '0644'
+      register: dnsdist_forward_unit
+
+    - name: Enable forwarding and apply rule changes atomically
+      ansible.builtin.systemd_service:
+        name: dnsdist-forward.service
+        daemon_reload: "{{ dnsdist_forward_unit.changed }}"
+        enabled: true
+        state: "{{ 'reloaded' if dnsdist_forward_rules.changed else 'started' }}"
+      when: not ansible_check_mode

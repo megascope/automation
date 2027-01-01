@@ -1,0 +1,14 @@
+[Unit]
+Description=Forward Tailscale DNS to the Incus dnsdist container
+After=firewalld.service nftables.service
+Before=incus.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/dnsdist-forward.nft
+ExecReload=/usr/sbin/nft -f /etc/dnsdist-forward.nft
+ExecStop=-/usr/sbin/nft delete table ip dnsdist
+
+[Install]
+WantedBy=multi-user.target

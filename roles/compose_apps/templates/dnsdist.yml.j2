@@ -1,0 +1,16 @@
+services:
+  dnsdist:
+    image: powerdns/dnsdist-20:{{ compose_dnsdist_version }}
+    container_name: dnsdist
+    restart: unless-stopped
+    # Host DNAT preserves client IPs. Do not publish any Compose ports.
+    networks:
+      default:
+        ipv4_address: "{{ compose_dnsdist_ipv4 }}"
+    volumes:
+      - "{{ compose_project_root }}/dnsdist/dnsdist.conf:/etc/dnsdist/dnsdist.conf:ro"
+networks:
+  default:
+    x-incus:
+      ipv4.address: "{{ incus_compose_app_ipv4_addresses.dnsdist }}"
+      ipv4.nat: "true"

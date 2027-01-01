@@ -1,0 +1,18 @@
+setLocal("{{ compose_dnsdist_ipv4.split('/')[0] }}:5353")
+setACL({"100.64.0.0/10"})
+
+{% for name, profile in compose_dnsdist_profiles.items() %}
+{% for address in dnsdist_backends %}
+newServer({
+  address="{{ address }}:853", pool="{{ name }}",
+  tls="openssl", subjectName={{ profile.upstream[6:] | to_json }},
+  validateCertificates=true, healthCheckMode="lazy"
+})
+{% endfor %}
+getPool("{{ name }}"):setCache(newPacketCache({{ compose_dnsdist_cache_entries | int }}, {maxTTL={{ compose_dnsdist_max_ttl | int }}}))
+{% endfor %}
+
+{% for name, clients in dnsdist_rules.items() if clients and name != compose_dnsdist_default_profile %}
+addAction({ "{{ clients | join('", "') }}" }, PoolAction("{{ name }}"))
+{% endfor %}
+addAction(AllRule(), PoolAction("{{ compose_dnsdist_default_profile }}"))

@@ -1,0 +1,5 @@
+compose_dnsdist_tasks: true
+# renovate: datasource=docker depName=powerdns/dnsdist-20
+compose_dnsdist_version: "latest@sha256:f77615179b015637b8736d550343c99235c01539ac60dcfa4a6e02f4ffc46d05"
+compose_dnsdist_cache_entries: 4096
+compose_dnsdist_max_ttl: 300

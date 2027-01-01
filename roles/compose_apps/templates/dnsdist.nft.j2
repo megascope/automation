@@ -1,0 +1,17 @@
+# Replace just this table in one transaction, including on first install.
+{% set target = compose_dnsdist_ipv4.split('/')[0] %}
+add table ip dnsdist
+delete table ip dnsdist
+table ip dnsdist {
+    chain prerouting {
+        type nat hook prerouting priority dstnat - 5; policy accept;
+        iifname "{{ tailscale_interface_name }}" ip daddr {{ tailscale_ip }} ip saddr 100.64.0.0/10 meta l4proto { tcp, udp } th dport 53 counter dnat to {{ target }}:5353
+    }
+    chain forward {
+        type filter hook forward priority filter + 5; policy accept;
+        # After ts-forward, clear its subnet-router SNAT bit only for this DNAT.
+        # Otherwise ts-postrouting replaces the client IP with the bridge gateway.
+        ip daddr {{ target }} meta l4proto { tcp, udp } th dport 5353 oifname "ic-*" iifname "{{ tailscale_interface_name }}" ct original ip daddr {{ tailscale_ip }} ct original proto-dst 53 counter meta mark set meta mark & 0xfffbffff accept
+        ip daddr {{ target }} meta l4proto { tcp, udp } th dport 5353 drop
+    }
+}
