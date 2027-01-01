@@ -1,4 +1,4 @@
-- hosts: all
+- hosts: all:!compose_only_hosts
   pre_tasks:
     - name: Clean Grafana apt sources before package cache updates
       ansible.builtin.include_role:

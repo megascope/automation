@@ -5,9 +5,18 @@ services:
     container_name: audiobookshelf
     environment:
       TZ: "{{ time_zone }}"
+{% if compose_audiobookshelf_data_dir %}
+      CONFIG_PATH: /data/config
+      METADATA_PATH: /data/metadata
+{% endif %}
     volumes:
+{% if compose_audiobookshelf_data_dir %}
+      - "{{ compose_audiobookshelf_data_dir }}/config:/data/config"
+      - "{{ compose_audiobookshelf_data_dir }}/metadata:/data/metadata"
+{% else %}
       - audiobookshelf-config:/config
       - audiobookshelf-metadata:/metadata
+{% endif %}
 {% for line in compose_audiobookshelf_volumes %}
       - "{{ line }}"
 {% endfor %}
@@ -18,7 +27,9 @@ services:
 {% endfor %}
 {% endif %}
     restart: unless-stopped
+{% if not compose_audiobookshelf_data_dir %}
 
 volumes:
   audiobookshelf-config:
   audiobookshelf-metadata:
+{% endif %}

@@ -14,6 +14,7 @@
     label: "{{ item }}"
 
 - name: Create compose project directory
+  tags: composeupdate
   become: true
   ansible.builtin.file:
     path: "{{ compose_project_root }}"

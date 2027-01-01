@@ -5,6 +5,10 @@ compose_audiobookshelf_image: "ghcr.io/advplyr/audiobookshelf:{{ compose_audiobo
 compose_audiobookshelf_ports:
   - "127.0.0.1:13378:80"
 
+# Set a host directory containing config/ and metadata/ to reuse bind mounts.
+# An empty value keeps the original named volumes.
+compose_audiobookshelf_data_dir: ""
+
 # Override these bind mounts with the host's audiobook and podcast directories.
 compose_audiobookshelf_volumes:
   - /tmp/audiobookshelf/audiobooks:/audiobooks
